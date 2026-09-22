@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { StatusCard } from "@/components/dashboard/StatusCard";
@@ -46,14 +47,21 @@ export default function DashboardPage() {
         <Header />
         <main className="flex-1 p-6 lg:p-8">
           {/* Title */}
-          <div className="mb-8">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-              Land Record Digitization
-            </h1>
-            <p className="mt-1 max-w-3xl text-sm text-slate-600">
-              AI-powered multimodal pipeline — Stage 0 foundation. Upload, OCR, extraction and
-              validation will appear here in subsequent stages.
-            </p>
+          <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+                Land Record Digitization
+              </h1>
+              <p className="mt-1 max-w-3xl text-sm text-slate-600">
+                AI-powered multimodal pipeline — Stage 1 upload is live. OCR, extraction and validation are next.
+              </p>
+            </div>
+            <Link
+              href="/documents"
+              className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              Upload Document →
+            </Link>
           </div>
 
           {/* Health cards */}
@@ -72,53 +80,52 @@ export default function DashboardPage() {
             />
             <StatusCard
               title="MongoDB"
-              status="planned"
-              description="Configured via docker-compose (mongo:27017). Collections from Stage 1. Native GeoJSON + 2dsphere for GIS."
+              status="ok"
+              description="MongoDB documents collection active (Stage 1). Fallback in-memory if DB offline."
               endpoint="mongodb://mongo:27017/land_records"
             />
             <StatusCard
-              title="Background Jobs"
-              status="planned"
-              description="Redis/Celery removed for now. Prototype uses sync FastAPI processing. Re-enable via workers stub if needed."
-              endpoint="sync — no broker"
+              title="Document Upload"
+              status="ok"
+              description="POST /api/documents/upload + list/get/delete. Local storage, validated, unique filenames."
+              endpoint="/api/documents"
             />
           </div>
 
           {/* Pipeline */}
           <div className="mt-8">
-            <PipelineOverview currentStage={0} />
+            <PipelineOverview currentStage={1} />
           </div>
 
           {/* Stage info */}
           <div className="mt-8 grid gap-6 lg:grid-cols-2">
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-sm font-semibold text-slate-900">What&apos;s ready in Stage 0</h2>
+              <h2 className="text-sm font-semibold text-slate-900">What&apos;s ready in Stage 1</h2>
               <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-600">
                 <li>
-                  <code className="rounded bg-slate-100 px-1 py-0.5">GET /api/health</code> — liveness
-                  probe + OpenAPI at <code className="rounded bg-slate-100 px-1 py-0.5">/docs</code>
+                  <code className="rounded bg-slate-100 px-1 py-0.5">POST /api/documents/upload</code> — validated upload (PDF/JPG/PNG/TIFF, 20 MB) with unique storage name
                 </li>
-                <li>FastAPI + Pydantic typed schemas, env-driven config, structured logging</li>
-                <li>MongoDB (Motor + PyMongo) connection helper at <code>core/database.py</code></li>
-                <li>Storage abstraction (<code>LocalStorage</code> → S3 later)</li>
-                <li>Next.js dashboard shell polling health every 15s</li>
-                <li>Docker Compose for MongoDB + backend + frontend + pytest harness</li>
+                <li>
+                  <code className="rounded bg-slate-100 px-1 py-0.5">GET /api/documents</code> /{" "}
+                  <code className="rounded bg-slate-100 px-1 py-0.5">GET /api/documents/{"{id}"}</code> /{" "}
+                  <code className="rounded bg-slate-100 px-1 py-0.5">DELETE /api/documents/{"{id}"}</code>
+                </li>
+                <li>MongoDB <code>documents</code> collection + in-memory fallback (offline-friendly tests)</li>
+                <li>Security: MIME + extension + size checks, path traversal prevention, sanitized filenames</li>
+                <li>
+                  Frontend <code>/documents</code> — drag & drop, file picker, client validation, progress bar, doc list with ID/date/status
+                </li>
               </ul>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-sm font-semibold text-slate-900">Next — Stage 1</h2>
+              <h2 className="text-sm font-semibold text-slate-900">Next — Stage 2</h2>
               <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-600">
-                <li>
-                  <code>POST /api/documents/upload</code> — PDF/image upload with validation, stored in
-                  MongoDB <code>documents</code>
-                </li>
-                <li>PDF → image conversion + OpenCV preprocessing service</li>
-                <li>Frontend upload page with preview</li>
-                <li>Unit tests on sample documents</li>
+                <li>PDF → image conversion + OpenCV preprocessing (deskew, denoising)</li>
+                <li>Document triage, language/type/handwriting detection</li>
+                <li>OCR router (Printed/Regional/Handwriting) + fusion + confidence scoring</li>
               </ul>
               <p className="mt-3 text-xs text-slate-500">
-                Stages 2–5 (OCR, extraction, validation, GIS via 2dsphere, human review) remain gated
-                behind Stage 1 sign-off. No Redis required.
+                No OCR/AI in Stage 1 — upload only. Stages 2–5 remain gated.
               </p>
             </div>
           </div>

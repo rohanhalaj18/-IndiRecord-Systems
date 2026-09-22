@@ -1,3 +1,5 @@
+import type { Document, DocumentListResponse } from "@/types";
+
 export type HealthResponse = {
   status: string;
   service: string;
@@ -17,6 +19,66 @@ export async function getHealth(): Promise<HealthResponse> {
     throw new Error(`Health check failed: ${res.status} ${res.statusText}`);
   }
   return res.json() as Promise<HealthResponse>;
+}
+
+export async function listDocuments(): Promise<DocumentListResponse> {
+  const res = await fetch(`${API_BASE}/api/documents`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Failed to list documents: ${res.status}`);
+  return res.json();
+}
+
+export async function getDocument(id: string): Promise<Document> {
+  const res = await fetch(`${API_BASE}/api/documents/${id}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Failed to fetch document ${id}`);
+  return res.json();
+}
+
+export async function deleteDocument(id: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/documents/${id}`, { method: "DELETE" });
+  if (!res.ok && res.status !== 204) throw new Error(`Failed to delete ${id}: ${res.status}`);
+}
+
+// Upload with progress callback using XHR
+export function uploadDocument(
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<Document> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}/api/documents/upload`);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        const percent = Math.round((event.loaded / event.total) * 100);
+        onProgress(percent);
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const data = JSON.parse(xhr.responseText) as Document;
+          resolve(data);
+        } catch (e) {
+          reject(new Error("Invalid JSON response"));
+        }
+      } else {
+        try {
+          const err = JSON.parse(xhr.responseText);
+          reject(new Error(err.detail || `Upload failed: ${xhr.status}`));
+        } catch {
+          reject(new Error(`Upload failed: ${xhr.status} ${xhr.statusText}`));
+        }
+      }
+    };
+
+    xhr.onerror = () => reject(new Error("Network error during upload"));
+    xhr.onabort = () => reject(new Error("Upload aborted"));
+
+    const formData = new FormData();
+    formData.append("file", file, file.name);
+    xhr.send(formData);
+  });
 }
 
 export const apiBase = API_BASE;
