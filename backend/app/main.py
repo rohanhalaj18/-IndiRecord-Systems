@@ -1,4 +1,6 @@
 import logging
+from contextlib import asynccontextmanager
+from typing import AsyncGenerator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +12,20 @@ from app.core.logging import setup_logging
 setup_logging()
 logger = logging.getLogger("land_record.main")
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    logger.info(
+        "starting %s v%s env=%s prefix=%s",
+        settings.app_name,
+        settings.app_version,
+        settings.app_env,
+        settings.api_v1_prefix,
+    )
+    yield
+    logger.info("shutting down %s", settings.app_name)
+
+
 app = FastAPI(
     title="Land Record Digitization API",
     description="AI-powered multimodal land record digitization & validation system",
@@ -17,6 +33,7 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
+    lifespan=lifespan,
 )
 
 # CORS
@@ -39,19 +56,3 @@ async def root() -> dict[str, str]:
         "docs": "/docs",
         "health": f"{settings.api_v1_prefix}/health",
     }
-
-
-@app.on_event("startup")
-async def on_startup() -> None:
-    logger.info(
-        "starting %s v%s env=%s prefix=%s",
-        settings.app_name,
-        settings.app_version,
-        settings.app_env,
-        settings.api_v1_prefix,
-    )
-
-
-@app.on_event("shutdown")
-async def on_shutdown() -> None:
-    logger.info("shutting down %s", settings.app_name)

@@ -1,35 +1,22 @@
 services:
-  db:
-    image: postgis/postgis:16-3.4
-    container_name: land_records_db
+  mongo:
+    image: mongo:7
+    container_name: land_records_mongo
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-land_records}
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-admin}
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-land_records}
     ports:
-      - "5432:5432"
+      - "27017:27017"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - mongodata:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-land_records}"]
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
       interval: 10s
       timeout: 5s
       retries: 5
-
-  redis:
-    image: redis:7-alpine
-    container_name: land_records_redis
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
-    volumes:
-      - redisdata:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      start_period: 10s
 
   backend:
     build:
@@ -45,9 +32,7 @@ services:
       - ./backend:/app
       - ./data:/app/data
     depends_on:
-      db:
-        condition: service_healthy
-      redis:
+      mongo:
         condition: service_healthy
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
@@ -70,5 +55,4 @@ services:
     command: npm run dev
 
 volumes:
-  pgdata:
-  redisdata:
+  mongodata:

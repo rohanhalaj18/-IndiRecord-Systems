@@ -14,7 +14,7 @@ Document Upload → PDF/Image Conversion → Image Preprocessing → Triage → 
 → GIS Validation → Human Verification → Approval → Audit Trail
 ```
 
-**Stack:** Next.js 14 / React, FastAPI + Python 3.12, PostgreSQL + PostGIS, Redis + Celery, OpenCV/PaddleOCR/TrOCR (Stage 2+), Leaflet.
+**Stack:** Next.js 14 / React, FastAPI + Python 3.12, **MongoDB** (migrated from PostgreSQL/PostGIS), OpenCV/PaddleOCR/TrOCR (Stage 2+), Leaflet. Background jobs currently **disabled** (Redis/Celery removed, sync processing for prototype).
 
 ## Project Structure
 
@@ -26,7 +26,7 @@ sih/
 ├── models/            # local model weights (gitignored)
 ├── scripts/           # setup helpers
 ├── docs/              # architecture + contracts
-└── docker-compose.yml # db, redis, backend, frontend
+└── docker-compose.yml # mongo, backend, frontend
 ```
 
 ## Quick Start (Development)
@@ -34,7 +34,7 @@ sih/
 ### 1. Clone & env
 ```powershell
 copy .env.example .env
-# edit .env if needed
+# edit .env if needed — MONGODB_URL defaults to mongodb://localhost:27017
 ```
 
 ### 2. Backend (local, without Docker)
@@ -48,6 +48,8 @@ uvicorn app.main:app --reload --port 8000
 # http://localhost:8000/docs
 ```
 
+MongoDB is optional for Stage 0 health check. If MongoDB is not running, health endpoint still returns `ok` (DB check is lazy).
+
 ### 3. Frontend
 ```powershell
 cd frontend
@@ -56,14 +58,15 @@ npm run dev
 # http://localhost:3000
 ```
 
-### 4. Full stack via Docker (recommended for DB/Redis)
+### 4. Full stack via Docker (MongoDB + backend + frontend)
 ```powershell
 docker compose up --build
 # backend: http://localhost:8000
 # frontend: http://localhost:3000
-# postgis: localhost:5432
-# redis: localhost:6379
+# mongo: localhost:27017  (user: admin / pass: admin, db: land_records)
 ```
+
+No Redis required. Background jobs run synchronously in prototype; re-add Redis/Celery later via `backend/app/workers/celery_app.py:1` stub.
 
 ## API
 
@@ -91,11 +94,11 @@ npm run build
 
 ## Stage Roadmap
 
-- **Stage 0 (current):** Foundation — FastAPI + Next.js shells, health endpoint, Docker, env, storage abstraction, logging.
-- **Stage 1:** Document ingestion & preprocessing — upload, PDF→image, OpenCV pipeline, preview.
+- **Stage 0 (current):** Foundation — FastAPI + Next.js shells, health endpoint, Docker (MongoDB), env, storage abstraction, logging.
+- **Stage 1:** Document ingestion & preprocessing — upload, PDF→image, OpenCV pipeline, preview. Store metadata in MongoDB `documents` collection.
 - **Stage 2:** OCR pipeline — triage, language/type detection, PaddleOCR/TrOCR router, fusion, confidence.
 - **Stage 3:** Field extraction & normalization — Indian land-record NER, rule-based + transformer extraction.
-- **Stage 4:** Validation — rule engine, mock DB cross-check, PostGIS/GIS validation.
+- **Stage 4:** Validation — rule engine, mock DB cross-check, **MongoDB GeoJSON** for GIS validation (2dsphere index).
 - **Stage 5:** Human-in-the-loop — review queue, approval, audit trail, role-based access.
 
 ## Design Principles
@@ -106,7 +109,7 @@ Modular services, typed Pydantic schemas, env-driven config, storage abstraction
 
 - Local processing only, no external gov API calls (mock DB + sample GeoJSON in later stages).
 - Secrets via `.env`, never committed.
-- Audit log & RBAC scaffolding ready for Stage 5.
+- Audit log & RBAC scaffolding ready for Stage 5 (MongoDB collections).
 
 ## License
 

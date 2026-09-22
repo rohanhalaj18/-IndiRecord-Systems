@@ -32,20 +32,26 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
-    # Database
-    database_url: str = Field(
-        default="postgresql+psycopg2://postgres:postgres@localhost:5432/land_records",
-        alias="DATABASE_URL",
+    # Database - MongoDB
+    mongodb_url: str = Field(
+        default="mongodb://localhost:27017", alias="MONGODB_URL"
     )
+    mongodb_db: str = Field(default="land_records", alias="MONGODB_DB")
+    mongodb_host: str = Field(default="mongo", alias="MONGODB_HOST")
+    mongodb_port: int = Field(default=27017, alias="MONGODB_PORT")
+    mongo_initdb_root_username: str = Field(default="admin", alias="MONGO_INITDB_ROOT_USERNAME")
+    mongo_initdb_root_password: str = Field(default="admin", alias="MONGO_INITDB_ROOT_PASSWORD")
 
-    # Redis / Celery
-    redis_url: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
-    celery_broker_url: str = Field(
-        default="redis://localhost:6379/0", alias="CELERY_BROKER_URL"
-    )
-    celery_result_backend: str = Field(
-        default="redis://localhost:6379/0", alias="CELERY_RESULT_BACKEND"
-    )
+    # Legacy alias support - if DATABASE_URL is set, prefer MONGODB_URL
+    # Kept for backward compat during migration
+    database_url: str | None = Field(default=None, alias="DATABASE_URL")
+
+    @property
+    def effective_mongodb_url(self) -> str:
+        # Allow DATABASE_URL override if it looks like mongodb
+        if self.database_url and self.database_url.startswith("mongodb"):
+            return self.database_url
+        return self.mongodb_url
 
     # Storage
     storage_backend: Literal["local", "s3"] = Field(default="local", alias="STORAGE_BACKEND")
