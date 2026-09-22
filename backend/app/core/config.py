@@ -70,6 +70,20 @@ class Settings(BaseSettings):
     jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
     jwt_expire_minutes: int = Field(default=60, alias="JWT_EXPIRE_MINUTES")
 
+    # Preprocessing (Stage 2)
+    preprocess_dpi: int = Field(default=200, alias="PREPROCESS_DPI")
+    preprocess_orientation_enabled: bool = Field(default=True, alias="PREPROCESS_ORIENTATION_ENABLED")
+    preprocess_deskew_enabled: bool = Field(default=True, alias="PREPROCESS_DESKEW_ENABLED")
+    preprocess_denoise_enabled: bool = Field(default=True, alias="PREPROCESS_DENOISE_ENABLED")
+    preprocess_denoise_h: int = Field(default=10, alias="PREPROCESS_DENOISE_H")
+    preprocess_clahe_enabled: bool = Field(default=True, alias="PREPROCESS_CLAHE_ENABLED")
+    preprocess_clahe_clip_limit: float = Field(default=2.0, alias="PREPROCESS_CLAHE_CLIP_LIMIT")
+    preprocess_clahe_tile_grid: int = Field(default=8, alias="PREPROCESS_CLAHE_TILE_GRID")
+    preprocess_binarization_enabled: bool = Field(default=True, alias="PREPROCESS_BINARIZATION_ENABLED")
+    preprocess_binarization_method: str = Field(default="adaptive", alias="PREPROCESS_BINARIZATION_METHOD")  # adaptive | otsu
+    preprocess_binarization_block_size: int = Field(default=11, alias="PREPROCESS_BINARIZATION_BLOCK_SIZE")
+    preprocess_binarization_c: int = Field(default=2, alias="PREPROCESS_BINARIZATION_C")
+
     # OCR / AI placeholders
     ocr_engine: str = Field(default="paddleocr", alias="OCR_ENGINE")
     default_language: str = Field(default="en", alias="DEFAULT_LANGUAGE")

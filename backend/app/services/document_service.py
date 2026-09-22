@@ -291,7 +291,7 @@ async def get_document(doc_id: str) -> DocumentResponse:
 async def delete_document(doc_id: str) -> None:
     doc = await get_document(doc_id)  # ensures exists or 404
 
-    # Delete file from storage
+    # Delete files from storage (original + processed)
     storage = get_storage()
     try:
         storage.delete(doc.storage_path)
@@ -299,6 +299,12 @@ async def delete_document(doc_id: str) -> None:
     except Exception as e:
         logger.warning("failed to delete file %s: %s", doc.storage_path, e)
         # Continue to delete metadata
+    # Also delete processed directory if exists
+    try:
+        storage.delete(f"processed/{doc_id}")
+        logger.info("deleted processed dir for %s", doc_id)
+    except Exception as e:
+        logger.debug("no processed dir for %s: %s", doc_id, e)
 
     # Delete metadata
     if await _mongo_available():
