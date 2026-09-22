@@ -84,6 +84,45 @@ export async function listImages(id: string): Promise<{
   return res.json();
 }
 
+export type TriageResponse = {
+  document_id: string;
+  document_type: string;
+  document_type_confidence: number;
+  document_type_reason: string;
+  language: string;
+  script: string;
+  language_confidence: number;
+  handwriting_probability: number;
+  handwriting_reason: string;
+  quality_score: number;
+  quality_reason: string;
+  orientation: number;
+  orientation_confidence: number;
+  orientation_reason: string;
+  recommended_ocr: string;
+  elapsed_seconds: number;
+};
+
+export async function triageDocument(id: string): Promise<TriageResponse> {
+  const res = await fetch(`${API_BASE}/api/documents/${id}/triage`, { method: "POST" });
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || `Triage failed: ${res.status}`);
+    } catch {
+      throw new Error(`Triage failed: ${res.status} ${text}`);
+    }
+  }
+  return res.json();
+}
+
+export async function getTriage(id: string): Promise<TriageResponse> {
+  const res = await fetch(`${API_BASE}/api/documents/${id}/triage`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Failed to fetch triage: ${res.status}`);
+  return res.json();
+}
+
 // Upload with progress callback using XHR
 export function uploadDocument(
   file: File,

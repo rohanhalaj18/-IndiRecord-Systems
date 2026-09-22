@@ -11,9 +11,13 @@ import {
   getOriginalImageUrl,
   getProcessedImageUrl,
   listImages,
+  triageDocument,
+  getTriage,
   type PreprocessResponse,
+  type TriageResponse,
 } from "@/services/api";
 import type { Document } from "@/types";
+import { TriageFlow } from "@/components/triage/TriageFlow";
 
 export default function DocumentDetailPage() {
   const params = useParams();
@@ -30,6 +34,10 @@ export default function DocumentDetailPage() {
   const [imagesInfo, setImagesInfo] = useState<{ processed_images: string[]; original_images: string[]; pages_processed?: number } | null>(null);
 
   const [sliderPos, setSliderPos] = useState(50);
+
+  const [triaging, setTriaging] = useState(false);
+  const [triageResult, setTriageResult] = useState<TriageResponse | null>(null);
+  const [triageError, setTriageError] = useState<string | null>(null);
 
   const fetchDoc = useCallback(async () => {
     try {
@@ -55,6 +63,13 @@ export default function DocumentDetailPage() {
         }
       } catch {
         // ignore if not yet preprocessed
+      }
+      // try to fetch triage if exists
+      try {
+        const t = await getTriage(id);
+        setTriageResult(t);
+      } catch {
+        // no triage yet
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
@@ -86,6 +101,19 @@ export default function DocumentDetailPage() {
       setPreprocessError(e instanceof Error ? e.message : String(e));
     } finally {
       setPreprocessing(false);
+    }
+  };
+
+  const handleTriage = async () => {
+    setTriaging(true);
+    setTriageError(null);
+    try {
+      const res = await triageDocument(id);
+      setTriageResult(res);
+    } catch (e: unknown) {
+      setTriageError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTriaging(false);
     }
   };
 
@@ -199,6 +227,42 @@ export default function DocumentDetailPage() {
                 PDF → images (200 DPI) → orientation → deskew → denoise (h=10) → CLAHE → adaptive binarize
               </p>
             </div>
+          </div>
+
+          {/* Triage Section */}
+          <div className="mb-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Stage 3 — Document Triage</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Before OCR: language, type, handwriting, quality, orientation → recommended OCR
+                </p>
+              </div>
+              <button
+                onClick={handleTriage}
+                disabled={triaging}
+                className="rounded-lg bg-violet-600 px-5 py-2 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-60"
+              >
+                {triaging ? "Triaging…" : triageResult ? "Re-run Triage" : "Run Triage"}
+              </button>
+            </div>
+
+            {triageError && (
+              <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">{triageError}</div>
+            )}
+
+            <div className="mt-4">
+              <TriageFlow doc={doc} triage={triageResult} />
+            </div>
+
+            {triageResult && (
+              <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono text-slate-600">Triage: {triageResult.elapsed_seconds}s</span>
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">
+                  Next: OCR router will use <b>{triageResult.recommended_ocr}</b>
+                </span>
+              </div>
+            )}
           </div>
 
           {!hasPreprocessed ? (
