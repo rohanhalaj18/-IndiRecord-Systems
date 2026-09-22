@@ -1,38 +1,26 @@
-"""Celery application placeholder for Stage 1+ background jobs.
+"""Background jobs placeholder.
 
-Broker and backend are Redis. No tasks registered in Stage 0.
-Stage 1 will add: document conversion, preprocessing tasks.
+Redis + Celery have been removed as per current requirements.
+This module is kept as a stub so future stages can re-enable jobs
+without changing imports. Stage 1+ will decide between:
+
+- Simple FastAPI BackgroundTasks (no extra infra)
+- Re-introducing Celery + Redis / MongoDB as broker
+- Or using MongoDB-backed queues
+
+No tasks registered in Stage 0.
 """
 
 import logging
 
-from celery import Celery
-
-from app.core.config import settings
-
 logger = logging.getLogger("land_record.workers")
 
-celery_app = Celery(
-    "land_record",
-    broker=settings.celery_broker_url,
-    backend=settings.celery_result_backend,
-)
+# Stub — no broker configured
+celery_app = None  # type: ignore
 
-celery_app.conf.update(
-    task_serializer="json",
-    accept_content=["json"],
-    result_serializer="json",
-    timezone="Asia/Kolkata",
-    enable_utc=True,
-    task_track_started=True,
-    task_time_limit=300,
-    task_soft_time_limit=240,
-)
+logger.debug("Background workers disabled (Redis/Celery removed). Using sync processing for prototype.")
 
-logger.debug("Celery app initialized broker=%s", settings.celery_broker_url)
-
-
-# Example placeholder (do not register until Stage 1):
-# @celery_app.task(name="health.ping")
-# def ping() -> str:
-#     return "pong"
+# Future example:
+# from fastapi import BackgroundTasks
+# def process_document(document_id: str) -> None:
+#     logger.info("processing document %s", document_id)

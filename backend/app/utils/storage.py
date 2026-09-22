@@ -29,10 +29,32 @@ class StorageBackend(Protocol):
 
 
 class LocalStorage:
-    """Local filesystem storage rooted at settings.storage_path."""
+    """Local filesystem storage rooted at settings.storage_path.
+
+    Resolves relative paths against project root (sih/) when running locally,
+    and against /app when running inside Docker. This keeps `data/` unified.
+    """
 
     def __init__(self, base_path: str | None = None) -> None:
-        self.base = Path(base_path or settings.storage_path).resolve()
+        raw = base_path or settings.storage_path
+        p = Path(raw)
+        if not p.is_absolute():
+            # backend/app/utils/storage.py -> parents[3] == project root (sih)
+            project_root = Path(__file__).resolve().parents[3]
+            # Heuristic: if project_root contains data/ or we are outside Docker
+            candidate = (project_root / p).resolve()
+            # Inside Docker /app is project root, candidate == /app/data -> same as cwd resolve
+            # Prefer candidate if it exists or if cwd is backend/
+            if candidate.parent.exists() or "backend" in str(Path.cwd()):
+                # Use candidate when it points to the real repo data dir
+                if (project_root / "data").exists() or (project_root / "docker-compose.yml").exists():
+                    self.base = candidate
+                else:
+                    self.base = p.resolve()
+            else:
+                self.base = p.resolve()
+        else:
+            self.base = p.resolve()
         self.base.mkdir(parents=True, exist_ok=True)
 
     def _full(self, relative_path: str) -> Path:

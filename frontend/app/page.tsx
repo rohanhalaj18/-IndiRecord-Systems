@@ -71,16 +71,16 @@ export default function DashboardPage() {
               endpoint="/api/health"
             />
             <StatusCard
-              title="PostgreSQL + PostGIS"
+              title="MongoDB"
               status="planned"
-              description="Configured via docker-compose (port 5432). Migrations from Stage 4."
-              endpoint="postgresql://db:5432/land_records"
+              description="Configured via docker-compose (mongo:27017). Collections from Stage 1. Native GeoJSON + 2dsphere for GIS."
+              endpoint="mongodb://mongo:27017/land_records"
             />
             <StatusCard
-              title="Redis + Celery"
+              title="Background Jobs"
               status="planned"
-              description="Broker at redis://redis:6379/0. Workers register from Stage 1."
-              endpoint="redis://redis:6379/0"
+              description="Redis/Celery removed for now. Prototype uses sync FastAPI processing. Re-enable via workers stub if needed."
+              endpoint="sync — no broker"
             />
           </div>
 
@@ -99,33 +99,33 @@ export default function DashboardPage() {
                   probe + OpenAPI at <code className="rounded bg-slate-100 px-1 py-0.5">/docs</code>
                 </li>
                 <li>FastAPI + Pydantic typed schemas, env-driven config, structured logging</li>
+                <li>MongoDB (Motor + PyMongo) connection helper at <code>core/database.py</code></li>
                 <li>Storage abstraction (<code>LocalStorage</code> → S3 later)</li>
                 <li>Next.js dashboard shell polling health every 15s</li>
-                <li>
-                  Docker Compose for PostGIS + Redis + backend + frontend + pytest harness
-                </li>
+                <li>Docker Compose for MongoDB + backend + frontend + pytest harness</li>
               </ul>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-sm font-semibold text-slate-900">Next — Stage 1</h2>
               <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-600">
                 <li>
-                  <code>POST /api/documents/upload</code> — PDF/image upload with validation
+                  <code>POST /api/documents/upload</code> — PDF/image upload with validation, stored in
+                  MongoDB <code>documents</code>
                 </li>
                 <li>PDF → image conversion + OpenCV preprocessing service</li>
                 <li>Frontend upload page with preview</li>
                 <li>Unit tests on sample documents</li>
               </ul>
               <p className="mt-3 text-xs text-slate-500">
-                Stages 2–5 (OCR, extraction, validation, GIS, human review) remain gated behind
-                Stage 1 sign-off.
+                Stages 2–5 (OCR, extraction, validation, GIS via 2dsphere, human review) remain gated
+                behind Stage 1 sign-off. No Redis required.
               </p>
             </div>
           </div>
 
           {/* Footer hint */}
           <p className="mt-8 text-center text-xs text-slate-400">
-            Prototype — mock data only. No real government API integration.
+            Prototype — mock data only. No real government API integration. MongoDB + local storage.
           </p>
         </main>
       </div>
