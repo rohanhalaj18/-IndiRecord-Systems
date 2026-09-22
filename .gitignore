@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+.env
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+.turbo/
+*.tsbuildinfo
+
+# Data & Models (keep structure, ignore content)
+data/uploads/*
+data/processed/*
+data/outputs/*
+!data/uploads/.gitkeep
+!data/processed/.gitkeep
+!data/outputs/.gitkeep
+!data/samples/.gitkeep
+models/*
+
+# Logs
+logs/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# Docker volumes
+pgdata/
+
+# Env
+.env.local
+.env.development.local
+.env.production.local
