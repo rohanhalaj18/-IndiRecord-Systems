@@ -1,0 +1,325 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { Header } from "@/components/layout/Header";
+import { Sidebar } from "@/components/layout/Sidebar";
+import {
+  getDocument,
+  preprocessDocument,
+  getOriginalImageUrl,
+  getProcessedImageUrl,
+  listImages,
+  type PreprocessResponse,
+} from "@/services/api";
+import type { Document } from "@/types";
+
+export default function DocumentDetailPage() {
+  const params = useParams();
+  const id = params.id as string;
+
+  const [doc, setDoc] = useState<Document | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [preprocessing, setPreprocessing] = useState(false);
+  const [preprocessResult, setPreprocessResult] = useState<PreprocessResponse | null>(null);
+  const [preprocessError, setPreprocessError] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [imagesInfo, setImagesInfo] = useState<{ processed_images: string[]; original_images: string[]; pages_processed?: number } | null>(null);
+
+  const [sliderPos, setSliderPos] = useState(50);
+
+  const fetchDoc = useCallback(async () => {
+    try {
+      setLoading(true);
+      const d = await getDocument(id);
+      setDoc(d);
+      setError(null);
+      // try to fetch images info if already preprocessed
+      try {
+        const info = await listImages(id);
+        if (info.processed_images.length > 0) {
+          setImagesInfo(info);
+          setPreprocessResult({
+            document_id: id,
+            pages_processed: info.pages_processed || info.processed_images.length,
+            status: "completed",
+            processed_images: info.processed_images,
+            original_images: info.original_images,
+            logs: [],
+            errors: [],
+            elapsed_seconds: 0,
+          });
+        }
+      } catch {
+        // ignore if not yet preprocessed
+      }
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    fetchDoc();
+  }, [fetchDoc]);
+
+  const handlePreprocess = async () => {
+    setPreprocessing(true);
+    setPreprocessError(null);
+    try {
+      const res = await preprocessDocument(id);
+      setPreprocessResult(res);
+      setImagesInfo({
+        processed_images: res.processed_images,
+        original_images: res.original_images,
+        pages_processed: res.pages_processed,
+      });
+      setCurrentPage(1);
+      // refresh doc to get updated status
+      const d = await getDocument(id);
+      setDoc(d);
+    } catch (e: unknown) {
+      setPreprocessError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPreprocessing(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen">
+        <Sidebar />
+        <div className="flex flex-1 flex-col">
+          <Header />
+          <main className="flex-1 p-8">
+            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" />
+            <p className="mt-3 text-center text-sm text-slate-500">Loading document…</p>
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !doc) {
+    return (
+      <div className="flex min-h-screen">
+        <Sidebar />
+        <div className="flex flex-1 flex-col">
+          <Header />
+          <main className="flex-1 p-8">
+            <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error || "Not found"}</div>
+            <Link href="/documents" className="mt-4 inline-block text-sm text-slate-600 hover:text-slate-900">
+              ← Back to documents
+            </Link>
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  const pages = preprocessResult?.pages_processed || imagesInfo?.pages_processed || 1;
+  const originalUrl = getOriginalImageUrl(id, currentPage);
+  const processedUrl = getProcessedImageUrl(id, currentPage);
+  const hasPreprocessed = !!preprocessResult || (imagesInfo && imagesInfo.processed_images.length > 0);
+
+  return (
+    <div className="flex min-h-screen">
+      <Sidebar active="Upload" />
+      <div className="flex flex-1 flex-col">
+        <Header />
+        <main className="flex-1 p-6 lg:p-8">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <Link href="/documents" className="text-xs text-slate-500 hover:text-slate-700">
+                ← Back to documents
+              </Link>
+              <h1 className="mt-1 text-xl font-semibold text-slate-900">{doc.original_filename}</h1>
+              <p className="mt-1 text-xs font-mono text-slate-500">
+                ID: {doc.id} · {doc.file_type} · {(doc.file_size / 1024).toFixed(1)} KB · {new Date(doc.uploaded_at).toLocaleString("en-IN")}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <a
+                href={getOriginalImageUrl(id, 1)}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+              >
+                Original file
+              </a>
+              <button
+                onClick={handlePreprocess}
+                disabled={preprocessing}
+                className="rounded-lg bg-slate-900 px-5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+              >
+                {preprocessing ? "Preprocessing…" : hasPreprocessed ? "Re-run Preprocess" : "Run Preprocess"}
+              </button>
+            </div>
+          </div>
+
+          {preprocessError && (
+            <div className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{preprocessError}</div>
+          )}
+
+          {preprocessResult && (
+            <div className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200">
+              ✓ Preprocessed {preprocessResult.pages_processed} page(s) in {preprocessResult.elapsed_seconds}s — status: {preprocessResult.status}
+            </div>
+          )}
+
+          {/* Document info */}
+          <div className="mb-6 grid gap-4 md:grid-cols-3">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-medium text-slate-500">Status</p>
+              <p className="mt-1 text-sm font-semibold">{doc.status}</p>
+              <p className="mt-1 text-xs text-slate-500">After preprocess → PROCESSING</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-medium text-slate-500">Pages</p>
+              <p className="mt-1 text-sm font-semibold">{pages} page(s)</p>
+              <div className="mt-2 flex gap-1">
+                {Array.from({ length: Math.min(pages, 10) }, (_, i) => (
+                  <button
+                    key={i}
+                    onClick={() => setCurrentPage(i + 1)}
+                    className={`rounded px-2 py-1 text-xs ${currentPage === i + 1 ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-medium text-slate-500">Pipeline</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                PDF → images (200 DPI) → orientation → deskew → denoise (h=10) → CLAHE → adaptive binarize
+              </p>
+            </div>
+          </div>
+
+          {!hasPreprocessed ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <p className="text-sm font-medium text-slate-700">Not yet preprocessed</p>
+              <p className="mt-1 text-xs text-slate-500">Click “Run Preprocess” to generate deskewed, denoised, binarized images. Original is preserved.</p>
+              <div className="mt-6 flex justify-center">
+                <div className="max-w-md rounded-lg border border-slate-200 bg-slate-50 p-4 text-left">
+                  <p className="text-xs font-medium text-slate-700">What will happen:</p>
+                  <ul className="mt-1 list-disc pl-4 text-xs text-slate-600">
+                    <li>PDF pages rendered at 200 DPI via PyMuPDF</li>
+                    <li>Orientation (EXIF) + deskew (minAreaRect)</li>
+                    <li>FastNlMeans denoise + CLAHE contrast</li>
+                    <li>Adaptive Gaussian threshold → binary</li>
+                    <li>Saved to <code className="bg-white px-1">data/processed/{"{id}"}/page_*.png</code></li>
+                  </ul>
+                </div>
+              </div>
+              {/* Show original file preview if image */}
+              {doc.file_type !== ".pdf" && (
+                <div className="mx-auto mt-6 max-w-2xl">
+                  <p className="mb-2 text-xs font-medium text-slate-600">Original preview</p>
+                  <img
+                    src={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/documents/${id}/file`}
+                    alt="original"
+                    className="max-h-[500px] w-full rounded-lg border border-slate-200 object-contain bg-white p-2"
+                    onError={(e) => ((e.target as HTMLImageElement).style.display = "none")}
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Comparison */}
+              <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Page {currentPage} — Original vs Processed
+                  </h2>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-slate-500">Slider</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={sliderPos}
+                      onChange={(e) => setSliderPos(Number(e.target.value))}
+                      className="w-32"
+                    />
+                    <span className="font-mono text-slate-600">{sliderPos}%</span>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid gap-6 lg:grid-cols-2">
+                  <div>
+                    <p className="mb-2 text-xs font-medium text-slate-500">Original (preserved)</p>
+                    <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-2">
+                      <img
+                        src={originalUrl}
+                        alt={`original page ${currentPage}`}
+                        className="max-h-[600px] w-full object-contain"
+                        onError={(e) => {
+                          const img = e.target as HTMLImageElement;
+                          img.src = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/documents/${id}/file`;
+                        }}
+                      />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-400">Rendered from upload at 200 DPI, no transforms</p>
+                  </div>
+                  <div>
+                    <p className="mb-2 text-xs font-medium text-slate-500">Processed (deskew → denoise → CLAHE → binarize)</p>
+                    <div className="overflow-hidden rounded-lg border border-emerald-200 bg-white p-2">
+                      <img
+                        src={`${processedUrl}?t=${Date.now()}`}
+                        alt={`processed page ${currentPage}`}
+                        className="max-h-[600px] w-full object-contain"
+                      />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-400">Grayscale binary, ready for OCR (Stage 3)</p>
+                  </div>
+                </div>
+
+                {/* Overlay slider */}
+                <div className="mt-6">
+                  <p className="mb-2 text-xs font-medium text-slate-600">Overlay comparison (drag slider)</p>
+                  <div className="relative h-[400px] overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+                    <img src={processedUrl} alt="processed bg" className="absolute inset-0 h-full w-full object-contain bg-white" />
+                    <div
+                      className="absolute inset-0 overflow-hidden"
+                      style={{ width: `${sliderPos}%`, borderRight: "2px solid #0f172a" }}
+                    >
+                      <img src={originalUrl} alt="original overlay" className="h-full w-full object-contain bg-slate-50" style={{ width: `${100 * (100 / sliderPos)}%`, maxWidth: "none" }} />
+                    </div>
+                    <div className="absolute left-2 top-2 rounded bg-slate-900 px-2 py-1 text-xs text-white">Original</div>
+                    <div className="absolute right-2 top-2 rounded bg-emerald-600 px-2 py-1 text-xs text-white">Processed</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Logs */}
+              {preprocessResult?.logs && (
+                <details className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+                  <summary className="cursor-pointer text-sm font-medium text-slate-700">Processing logs ({preprocessResult.logs.length})</summary>
+                  <ul className="mt-2 max-h-60 overflow-auto rounded bg-slate-50 p-3 font-mono text-xs text-slate-600">
+                    {preprocessResult.logs.map((l, i) => (
+                      <li key={i} className="py-0.5">
+                        {l}
+                      </li>
+                    ))}
+                  </ul>
+                  {preprocessResult.errors.length > 0 && (
+                    <div className="mt-2 rounded bg-red-50 p-2 text-xs text-red-700">
+                      Errors: {preprocessResult.errors.join("; ")}
+                    </div>
+                  )}
+                </details>
+              )}
+            </>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

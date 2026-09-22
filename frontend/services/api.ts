@@ -38,6 +38,52 @@ export async function deleteDocument(id: string): Promise<void> {
   if (!res.ok && res.status !== 204) throw new Error(`Failed to delete ${id}: ${res.status}`);
 }
 
+export type PreprocessResponse = {
+  document_id: string;
+  pages_processed: number;
+  status: string;
+  processed_images: string[];
+  original_images: string[];
+  logs: string[];
+  errors: string[];
+  elapsed_seconds: number;
+};
+
+export async function preprocessDocument(id: string): Promise<PreprocessResponse> {
+  const res = await fetch(`${API_BASE}/api/documents/${id}/preprocess`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || `Preprocess failed: ${res.status}`);
+    } catch {
+      throw new Error(`Preprocess failed: ${res.status} ${text}`);
+    }
+  }
+  return res.json();
+}
+
+export function getOriginalImageUrl(id: string, page: number = 1): string {
+  return `${API_BASE}/api/documents/${id}/image/original/${page}`;
+}
+export function getProcessedImageUrl(id: string, page: number = 1): string {
+  return `${API_BASE}/api/documents/${id}/image/processed/${page}`;
+}
+export function getFileUrl(id: string): string {
+  return `${API_BASE}/api/documents/${id}/file`;
+}
+export async function listImages(id: string): Promise<{
+  processed_images: string[];
+  original_images: string[];
+  pages_processed?: number;
+}> {
+  const res = await fetch(`${API_BASE}/api/documents/${id}/images`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Failed to list images: ${res.status}`);
+  return res.json();
+}
+
 // Upload with progress callback using XHR
 export function uploadDocument(
   file: File,

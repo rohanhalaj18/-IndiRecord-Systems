@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { Document } from "@/types";
 
 function formatBytes(bytes: number): string {
@@ -106,13 +107,21 @@ export function DocumentList({
                   </span>
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <button
-                    onClick={() => onDelete(doc.id)}
-                    disabled={deletingId === doc.id}
-                    className="rounded-lg px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
-                  >
-                    {deletingId === doc.id ? "Deleting…" : "Delete"}
-                  </button>
+                  <div className="flex justify-end gap-1">
+                    <Link
+                      href={`/documents/${doc.id}`}
+                      className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800"
+                    >
+                      View
+                    </Link>
+                    <button
+                      onClick={() => onDelete(doc.id)}
+                      disabled={deletingId === doc.id}
+                      className="rounded-lg px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {deletingId === doc.id ? "Deleting…" : "Delete"}
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -140,13 +149,21 @@ export function DocumentList({
               <span>·</span>
               <span>{formatDate(doc.uploaded_at)}</span>
             </div>
-            <button
-              onClick={() => onDelete(doc.id)}
-              disabled={deletingId === doc.id}
-              className="mt-3 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-red-600 ring-1 ring-red-200 hover:bg-red-50"
-            >
-              {deletingId === doc.id ? "Deleting…" : "Delete document"}
-            </button>
+            <div className="mt-3 flex gap-2">
+              <Link
+                href={`/documents/${doc.id}`}
+                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+              >
+                View & Preprocess
+              </Link>
+              <button
+                onClick={() => onDelete(doc.id)}
+                disabled={deletingId === doc.id}
+                className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-red-600 ring-1 ring-red-200 hover:bg-red-50"
+              >
+                {deletingId === doc.id ? "Deleting…" : "Delete"}
+              </button>
+            </div>
           </div>
         ))}
       </div>
