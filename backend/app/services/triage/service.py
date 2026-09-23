@@ -55,11 +55,16 @@ def _load_first_page_image(doc, raw: bytes) -> np.ndarray:
 
 
 def _recommend_ocr(handwriting_prob: float, language: str) -> str:
-    """Recommend OCR engine based on triage."""
-    if handwriting_prob > 0.6:
+    """Recommend OCR engine based on triage.
+
+    Raised handwritten threshold 0.6→0.75 to reduce false handwritten for printed
+    noisy scans (Stage 5 fix). Regional still triggers only if language confidently detected.
+    """
+    if handwriting_prob > 0.75:
         return "handwritten"
     if language in ("hi", "mr", "kn", "ta", "te", "gu", "bn", "ml", "pa"):
-        # Regional printed needs regional OCR
+        # Only route to regional if language confidence would be high;
+        # LanguageDetector now returns 0.52 for fallback en, so en won't trigger
         return "regional"
     return "printed"
 

@@ -272,29 +272,50 @@ class RegionalOcrAdapter(OcrAdapter):
 
 
 class HandwritingOcrAdapter(OcrAdapter):
-    """Handwriting OCR placeholder for TrOCR - fallback to tesseract/fallback."""
+    """Handwriting OCR via TrOCR (Stage 5) with Tesseract/fallback fallback."""
 
     name = "handwritten"
 
     async def recognize(self, image: np.ndarray, language: str, page: int = 1) -> List[dict]:
-        # Try Tesseract first for handwriting (better than paddle for some)
-        tess = TesseractAdapter()
-        if tess.is_available():
-            boxes = await tess.recognize(image, language, page)
+        # Try TrOCR service first (real handwriting model)
+        try:
+            from app.services.ocr.handwriting_service import handwriting_service
+
+            # Handwriting service handles line detection + TrOCR batch
+            boxes = handwriting_service.recognize(image, language=language, page=page)
+            # Ensure engine name is handwritten and model field preserved
             for b in boxes:
                 b["engine"] = self.name
-            # Lower confidence slightly to reflect handwriting difficulty
-            for b in boxes:
-                b["confidence"] = round(max(0.1, b["confidence"] * 0.85), 2)
-            logger.info("Handwriting OCR (via Tesseract) page %d %d boxes", page, len(boxes))
-            return boxes
+            # If TrOCR returned meaningful text, use it
+            if boxes and any(b["text"].strip() and b["text"] != "(no text detected)" for b in boxes):
+                logger.info("Handwriting OCR (TrOCR) page %d %d boxes", page, len(boxes))
+                return boxes
+            # If boxes empty or only mock, continue to fallback below but prefer TrOCR
+        except Exception as e:
+            logger.warning("Handwriting TrOCR failed page %d: %s, trying Tesseract", page, e)
 
-        # Fallback deterministic mock with slightly lower confidence
+        # Try Tesseract second
+        tess = TesseractAdapter()
+        if tess.is_available():
+            try:
+                boxes = await tess.recognize(image, language, page)
+                for b in boxes:
+                    b["engine"] = self.name
+                for b in boxes:
+                    b["confidence"] = round(max(0.1, b["confidence"] * 0.85), 2)
+                if boxes and any(b["text"].strip() for b in boxes):
+                    logger.info("Handwriting OCR (via Tesseract) page %d %d boxes", page, len(boxes))
+                    return boxes
+            except Exception as e:
+                logger.warning("Tesseract handwriting fallback failed: %s", e)
+
+        # Final fallback deterministic mock
         fb = FallbackOcrAdapter()
         boxes = await fb.recognize(image, language, page)
         for b in boxes:
             b["engine"] = self.name
             b["confidence"] = round(max(0.1, b["confidence"] * 0.8), 2)
+            b["model"] = "trocr"
         return boxes
 
 

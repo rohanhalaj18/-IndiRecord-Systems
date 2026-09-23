@@ -137,10 +137,10 @@ def test_ocr_handwritten_routing():
     # Force language hi
     resp = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/ocr")
     data = resp.json()
-    # Engine should be influenced by triage; if hw >0.6 -> handwritten, else regional/printed
+    # Engine should be influenced by triage; if hw >0.75 -> handwritten, else regional/printed
     assert data["engine_used"] in ("handwritten", "regional", "paddleocr", "tesseract", "fallback")
-    # If triage said handwritten, OCR should be handwritten
-    if tri["handwriting_probability"] > 0.6:
+    # If triage said handwritten (threshold 0.75), OCR should be handwritten
+    if tri["handwriting_probability"] > 0.75:
         assert data["engine_used"] == "handwritten" or data["fallback_used"] is True or data["engine_used"] in ("handwritten", "fallback")
         assert data["recommended_ocr"] == "handwritten"
 
@@ -152,8 +152,8 @@ def test_ocr_regional_routing():
     assert tri["language"] == "kn"
     resp = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/ocr")
     data = resp.json()
-    # kn + low handwriting -> regional
-    if tri["handwriting_probability"] <= 0.6:
+    # kn + low handwriting (≤0.75) -> regional
+    if tri["handwriting_probability"] <= 0.75:
         assert data["language"] == "kn"
         assert data["engine_used"] in ("regional", "paddleocr", "fallback", "tesseract")
 

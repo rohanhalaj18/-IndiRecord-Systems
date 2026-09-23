@@ -6,10 +6,10 @@ import { usePathname } from "next/navigation";
 const nav = [
   { label: "Dashboard", href: "/", hint: "Stage 0" },
   { label: "Upload", href: "/documents", hint: "Stage 1 ✓" },
-  { label: "OCR Pipeline", href: "#", hint: "Stage 2" },
-  { label: "Extraction", href: "#", hint: "Stage 3" },
-  { label: "Validation", href: "#", hint: "Stage 4" },
-  { label: "Review Queue", href: "#", hint: "Stage 5" },
+  { label: "Preprocess", href: "#", hint: "Stage 2 ✓" },
+  { label: "Triage", href: "#", hint: "Stage 3 ✓" },
+  { label: "OCR", href: "#", hint: "Stage 4 ✓" },
+  { label: "Handwriting", href: "/handwriting", hint: "Stage 5 ✓" },
 ];
 
 export function Sidebar({ active }: { active?: string }) {
@@ -59,10 +59,10 @@ export function Sidebar({ active }: { active?: string }) {
             );
           })}
         </ul>
-        <div className="mt-6 rounded-lg bg-emerald-50 p-3 ring-1 ring-emerald-200">
-          <p className="text-xs font-medium text-emerald-800">Stage 1 live</p>
-          <p className="mt-1 text-xs leading-relaxed text-emerald-700">
-            Upload is now active. OCR/GIS (Stages 2–5) remain gated.
+        <div className="mt-6 rounded-lg bg-violet-50 p-3 ring-1 ring-violet-200">
+          <p className="text-xs font-medium text-violet-800">Stage 5 — Handwriting TrOCR</p>
+          <p className="mt-1 text-xs leading-relaxed text-violet-700">
+            Pretrained TrOCR inference live. Fine-tune via <code className="bg-white px-1">scripts/train_trocr.py</code>.
           </p>
         </div>
       </nav>

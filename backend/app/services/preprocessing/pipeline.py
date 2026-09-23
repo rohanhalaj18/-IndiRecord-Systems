@@ -1,7 +1,11 @@
-"""Preprocessing pipeline orchestrator.
+"""Preprocessing pipeline orchestrator — now adaptive (see adaptive_pipeline.py).
 
-Implements: PDF → images → orientation → deskew → denoise → CLAHE → binarize
-Preserves original, saves processed separately, logs per step, handles errors.
+Legacy single-variant pipeline preserved in pipeline_legacy.py for history.
+Current: delegates to adaptive_preprocess_document which generates multiple
+candidates and picks best via OCR-suitability scoring.
+
+Original pipeline: PDF → images → orientation → deskew → denoise → CLAHE → binarize (always)
+New: ANALYSIS → VARIANTS (original/grayscale/contrast/light_denoise/adaptive_threshold) → SCORING → BEST
 """
 
 import logging
@@ -139,147 +143,13 @@ def preprocess_single_image(
     return current, logs
 
 
-async def preprocess_document(document_id: str) -> dict:
-    """Main service: preprocess document by id.
+async def preprocess_document(document_id: str, profile: str = "UNKNOWN") -> dict:
+    """Adaptive entry point — delegates to adaptive pipeline.
 
-    Returns dict with document_id, pages_processed, status, processed_images, logs.
-    Raises HTTPException for not found / unsupported.
+    Keeps backwards compatible return (pages_processed, processed_images, etc.)
+    plus new adaptive fields: pages with variants/scores, debug_images, profile.
+    Legacy pipeline preserved in pipeline_legacy.py.
     """
-    from fastapi import HTTPException
+    from app.services.preprocessing.adaptive_pipeline import adaptive_preprocess_document
 
-    from app.services import document_service
-    from app.utils.storage import get_storage
-
-    start = time.time()
-    logger.info("preprocessing document %s", document_id)
-
-    # Fetch metadata
-    try:
-        doc = await document_service.get_document(document_id)
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("get_document failed for %s: %s", document_id, e)
-        raise HTTPException(status_code=404, detail=f"Document {document_id} not found")
-
-    storage = get_storage()
-    # Load original bytes
-    try:
-        raw = storage.get(doc.storage_path)
-    except Exception as e:
-        logger.error("failed to read original file %s: %s", doc.storage_path, e)
-        raise HTTPException(status_code=500, detail=f"Failed to read original file: {e}")
-
-    # Determine if PDF or image, convert to list of BGR images
-    images: List[np.ndarray] = []
-    original_saves: List[str] = []
-    is_pdf = doc.file_type == ".pdf" or is_pdf_bytes(raw)
-
-    try:
-        if is_pdf:
-            images = pdf_bytes_to_images(raw, dpi=settings.preprocess_dpi)
-            logger.info("PDF document %s: %d pages at %d dpi", document_id, len(images), settings.preprocess_dpi)
-        else:
-            img = _load_image_from_bytes(raw)
-            images = [img]
-            logger.info("Image document %s: %dx%d", document_id, img.shape[1], img.shape[0])
-    except Exception as e:
-        logger.error("failed to decode document %s: %s", document_id, e, exc_info=True)
-        raise HTTPException(status_code=422, detail=f"Failed to decode document: {e}")
-
-    # Process each page
-    processed_paths: List[str] = []
-    original_paths: List[str] = []
-    all_logs: List[str] = []
-    status = "completed"
-    errors: List[str] = []
-
-    for idx, img in enumerate(images):
-        page_num = idx + 1
-        # Save original rendered page as PNG for comparison (preserve original)
-        try:
-            # For PDF, we have rendered original; for image, original is the image itself
-            # Save original page under processed folder as original
-            rel_original = f"processed/{document_id}/page_{page_num:03d}_original.png"
-            # Encode original img as PNG
-            ok, buf = cv2.imencode(".png", img)
-            if ok:
-                storage.save(buf.tobytes(), rel_original)
-                original_paths.append(rel_original)
-            else:
-                logger.warning("failed to encode original page %d", page_num)
-        except Exception as e:
-            logger.warning("failed to save original page %d: %s", page_num, e)
-            errors.append(f"page {page_num} original save: {e}")
-
-        # Process
-        try:
-            processed, logs = preprocess_single_image(img, page_idx=page_num)
-            all_logs.extend([f"page {page_num}: {m}" for m in logs])
-
-            # Save processed
-            rel_processed = f"processed/{document_id}/page_{page_num:03d}_processed.png"
-            _save_processed_image(processed, rel_processed)
-            processed_paths.append(rel_processed)
-            logger.info("page %d processed: %s", page_num, "; ".join(logs))
-        except Exception as e:
-            logger.error("page %d preprocessing failed: %s", page_num, e, exc_info=True)
-            errors.append(f"page {page_num}: {e}")
-            status = "completed_with_errors"
-
-    elapsed = time.time() - start
-    logger.info(
-        "preprocessing document %s done: %d pages, status=%s, %.2fs, logs=%d",
-        document_id,
-        len(images),
-        status,
-        elapsed,
-        len(all_logs),
-    )
-
-    # Update document metadata in Mongo/in-memory with preprocessing info
-    # We store preprocessing result in same document via update
-    try:
-        # Try to update Mongo doc with preprocessing fields
-        from app.services.document_service import _IN_MEMORY_STORE
-        from app.core.database import get_mongo_db
-
-        update_fields = {
-            "preprocess_status": status,
-            "pages_processed": len(images),
-            "processed_images": processed_paths,
-            "original_images": original_paths,
-            "preprocess_logs": all_logs,
-            "preprocess_errors": errors,
-            "status": "PROCESSING" if status == "completed" else "REVIEW_REQUIRED",
-        }
-
-        # Update in-memory (always)
-        if document_id in _IN_MEMORY_STORE:
-            _IN_MEMORY_STORE[document_id].update(update_fields)
-
-        # Update Mongo if available
-        try:
-            from app.services.document_service import _mongo_available
-
-            if await _mongo_available():
-                db = get_mongo_db()
-                await db["documents"].update_one(
-                    {"id": document_id}, {"$set": update_fields}
-                )
-        except Exception as e:
-            logger.debug("mongo update for preprocess failed: %s", e)
-
-    except Exception as e:
-        logger.warning("failed to update document metadata after preprocess: %s", e)
-
-    return {
-        "document_id": document_id,
-        "pages_processed": len(images),
-        "status": status,
-        "processed_images": processed_paths,
-        "original_images": original_paths,
-        "logs": all_logs,
-        "errors": errors,
-        "elapsed_seconds": round(elapsed, 2),
-    }
+    return await adaptive_preprocess_document(document_id, profile=profile)

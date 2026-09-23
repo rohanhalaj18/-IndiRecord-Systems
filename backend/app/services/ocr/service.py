@@ -17,6 +17,38 @@ logger = logging.getLogger("land_record.ocr.service")
 router = OcrRouter()
 
 
+def _detect_language_from_text(text: str) -> str | None:
+    """Lightweight script detection from OCR text unicode ranges."""
+    if not text or not text.strip():
+        return None
+    # Count characters per script
+    counts = {"kn": 0, "hi": 0, "ta": 0, "te": 0, "gu": 0, "bn": 0, "ml": 0, "pa": 0}
+    for ch in text:
+        o = ord(ch)
+        if 0x0C80 <= o <= 0x0CFF:
+            counts["kn"] += 1
+        elif 0x0900 <= o <= 0x097F:
+            # Devanagari covers hi, mr
+            counts["hi"] += 1
+        elif 0x0B80 <= o <= 0x0BFF:
+            counts["ta"] += 1
+        elif 0x0C00 <= o <= 0x0C7F:
+            counts["te"] += 1
+        elif 0x0A80 <= o <= 0x0AFF:
+            counts["gu"] += 1
+        elif 0x0980 <= o <= 0x09FF:
+            counts["bn"] += 1
+        elif 0x0D00 <= o <= 0x0D7F:
+            counts["ml"] += 1
+        elif 0x0A00 <= o <= 0x0A7F:
+            counts["pa"] += 1
+    # Find max
+    max_lang = max(counts, key=lambda k: counts[k])
+    if counts[max_lang] > 5:  # need at least 5 chars of that script to be confident
+        return max_lang
+    return None
+
+
 def _load_pages_for_ocr(doc, raw: bytes, use_processed: bool = True) -> List[np.ndarray]:
     """Load pages for OCR: prefer processed images if available, else raw.
 
@@ -141,12 +173,12 @@ async def run_ocr(document_id: str, force: bool = False, language_override: str 
                 lang, scr, _ = ld.detect(first_img, doc.id, doc.original_filename, doc.file_type)
                 language = language_override or lang
                 script = scr
-                # Determine recommended from handwriting prob (quick)
+                # Determine recommended from handwriting prob (quick) — threshold 0.75 after Stage 5 fix
                 from app.services.triage.detectors import HandwritingDetector
 
                 hw = HandwritingDetector()
                 prob, _ = hw.detect(first_img)
-                recommended = "handwritten" if prob > 0.6 else ("regional" if language in ("hi", "kn", "ta") else "printed")
+                recommended = "handwritten" if prob > 0.75 else ("regional" if language in ("hi", "kn", "ta", "te", "gu", "bn", "ml", "mr", "pa") else "printed")
             except Exception as e:
                 logger.debug("triage quick detect failed: %s", e)
 
@@ -200,6 +232,28 @@ async def run_ocr(document_id: str, force: bool = False, language_override: str 
                 "language": language,
             })
             fallback_used = True
+
+    # Post-OCR language correction from recognized text (script via unicode)
+    # Only if no explicit override and triage was fallback (en low conf) — allows printed English to stay en
+    if not language_override:
+        try:
+            combined_text = " ".join([r["text"] for r in page_results])
+            detected = _detect_language_from_text(combined_text)
+            if detected and detected != language:
+                # Trust detected if it has strong script evidence (≥5 chars) and original was low-conf fallback
+                # Our triage now defaults to en 0.52, so any detected regional should override
+                logger.info("Post-OCR language correction %s -> %s", language, detected)
+                language = detected
+                from app.services.triage.detectors import LANGUAGE_SCRIPT_MAP
+
+                script = LANGUAGE_SCRIPT_MAP.get(language, script)
+                # Update per-page and box language to keep consistency
+                for r in page_results:
+                    r["language"] = language
+                for b in all_boxes:
+                    b["language"] = language
+        except Exception as e:
+            logger.debug("post-OCR lang detect failed: %s", e)
 
     elapsed = time.time() - start
     result = {

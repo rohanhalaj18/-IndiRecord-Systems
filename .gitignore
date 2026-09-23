@@ -25,11 +25,18 @@ dist/
 data/uploads/*
 data/processed/*
 data/outputs/*
+data/handwriting/**/images/*
+data/handwriting/**/*.png
+data/handwriting/**/*.jpg
+data/handwriting/**/*.jpeg
+data/handwriting/**/*.tiff
 !data/uploads/.gitkeep
 !data/processed/.gitkeep
 !data/outputs/.gitkeep
 !data/samples/.gitkeep
+!data/handwriting/**/.gitkeep
 models/*
+!models/.gitkeep
 
 # Logs
 logs/

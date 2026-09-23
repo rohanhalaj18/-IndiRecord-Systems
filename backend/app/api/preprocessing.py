@@ -1,7 +1,7 @@
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from app.schemas.preprocessing import PreprocessResponse
@@ -17,11 +17,18 @@ router = APIRouter()
 @router.post(
     "/{document_id}/preprocess",
     response_model=PreprocessResponse,
-    summary="Preprocess document",
-    description="Runs PDF→images → orientation → deskew → denoise → CLAHE → binarize. Preserves original, saves processed under data/processed/{id}/.",
+    summary="Preprocess document (adaptive, non-destructive)",
+    description="Adaptive: ANALYSIS → VARIANTS (original/grayscale/contrast/light_denoise/adaptive_threshold) → SCORING → BEST. Preserves original in uploads/, best in processed/, all variants in debug/. Conservative deskew/denoise, no forced binarization.",
 )
-async def preprocess(document_id: str):
-    logger.info("preprocess request for %s", document_id)
+async def preprocess(
+    document_id: str,
+    profile: str = Query(default="UNKNOWN", description="Preprocessing profile: PRINTED/HANDWRITTEN/MIXED/MAP/UNKNOWN"),
+):
+    # Validate profile
+    profile = profile.upper()
+    if profile not in ("PRINTED", "HANDWRITTEN", "MIXED", "MAP", "UNKNOWN"):
+        raise HTTPException(status_code=400, detail="profile must be PRINTED/HANDWRITTEN/MIXED/MAP/UNKNOWN")
+    logger.info("preprocess request for %s profile %s", document_id, profile)
     # Validate document exists first (404 if not)
     try:
         await document_service.get_document(document_id)
@@ -31,7 +38,7 @@ async def preprocess(document_id: str):
         raise HTTPException(status_code=404, detail=str(e))
 
     try:
-        result = await preprocess_document(document_id)
+        result = await preprocess_document(document_id, profile=profile)
         return PreprocessResponse(**result)
     except HTTPException:
         raise
@@ -88,12 +95,16 @@ async def get_original_file(document_id: str):
 
 @router.get(
     "/{document_id}/image/{variant}/{page}",
-    summary="Serve processed/original rendered page image",
-    description="variant: original | processed, page: 1-indexed",
+    summary="Serve rendered page image (original/processed or debug variant)",
+    description="variant: original | processed | grayscale | contrast | light_denoise | adaptive_threshold | illumination | debug, page: 1-indexed",
 )
 async def get_page_image(document_id: str, variant: str, page: int):
-    if variant not in ("original", "processed"):
-        raise HTTPException(status_code=400, detail="variant must be original or processed")
+    allowed = {"original", "processed", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination"}
+    # Also allow debug prefix
+    if variant.startswith("debug_"):
+        variant = variant[6:]
+    if variant not in allowed:
+        raise HTTPException(status_code=400, detail=f"variant must be one of {', '.join(sorted(allowed))}")
     if page < 1 or page > 100:
         raise HTTPException(status_code=400, detail="page out of range")
 
@@ -101,19 +112,86 @@ async def get_page_image(document_id: str, variant: str, page: int):
     await document_service.get_document(document_id)
 
     storage = get_storage()
-    rel = f"processed/{document_id}/page_{page:03d}_{variant}.png"
-    try:
-        abs_path = storage._full(rel)  # type: ignore
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    # Check in order: debug/variant, processed/variant, processed/original
+    candidates = []
+    if variant == "original":
+        candidates.append(f"processed/{document_id}/page_{page:03d}_original.png")
+        candidates.append(f"debug/{document_id}/page_{page:03d}_original.png")
+    elif variant == "processed":
+        candidates.append(f"processed/{document_id}/page_{page:03d}_processed.png")
+        candidates.append(f"debug/{document_id}/page_{page:03d}_processed.png")
+    else:
+        candidates.append(f"debug/{document_id}/page_{page:03d}_{variant}.png")
+        candidates.append(f"processed/{document_id}/page_{page:03d}_{variant}.png")
 
-    if not abs_path.exists():
+    found = None
+    for rel in candidates:
+        try:
+            abs_path = storage._full(rel)  # type: ignore
+            if abs_path.exists():
+                found = abs_path
+                break
+        except Exception:
+            continue
+
+    if not found:
+        # Fallback: try debug folder
+        rel_debug = f"debug/{document_id}/page_{page:03d}_{variant}.png"
+        try:
+            abs_path = storage._full(rel_debug)  # type: ignore
+            if abs_path.exists():
+                found = abs_path
+        except Exception:
+            pass
+
+    if not found:
         raise HTTPException(
             status_code=404,
-            detail=f"{variant} image for page {page} not found. Run preprocess first.",
+            detail=f"{variant} image for page {page} not found. Run preprocess first. Tried {candidates}",
         )
 
-    return FileResponse(str(abs_path), media_type="image/png")
+    return FileResponse(str(found), media_type="image/png")
+
+
+@router.get(
+    "/{document_id}/preprocess/debug",
+    summary="Preprocessing debug - all variants with scores",
+)
+async def get_preprocess_debug(document_id: str):
+    """Return debug info: quality, variants, scores, best selection."""
+    doc = await document_service.get_document(document_id)
+    from app.services.document_service import _IN_MEMORY_STORE, _mongo_available
+    from app.core.database import get_mongo_db
+
+    meta = _IN_MEMORY_STORE.get(document_id, {})
+    # Try mongo
+    if await _mongo_available() and not meta.get("preprocess_pages"):
+        try:
+            db = get_mongo_db()
+            m = await db["documents"].find_one({"id": document_id}, {"preprocess_pages": 1, "pages_processed": 1, "preprocess_logs": 1})
+            if m and "preprocess_pages" in m:
+                meta = m
+        except Exception:
+            pass
+
+    pages = meta.get("preprocess_pages") or meta.get("pages") or []
+    if not pages:
+        raise HTTPException(status_code=404, detail="No preprocess debug found. Run POST /preprocess first.")
+
+    storage = get_storage()
+    # List debug files
+    debug_base = storage._full(f"debug/{document_id}")  # type: ignore
+    files = []
+    if debug_base.exists():
+        for p in sorted(debug_base.glob("*.png")):
+            files.append(f"debug/{document_id}/{p.name}")
+
+    return {
+        "document_id": document_id,
+        "pages": pages,
+        "files": files,
+        "file_type": doc.file_type,
+    }
 
 
 @router.get(
