@@ -25,6 +25,7 @@ dist/
 data/uploads/*
 data/processed/*
 data/outputs/*
+data/debug/*
 data/handwriting/**/images/*
 data/handwriting/**/*.png
 data/handwriting/**/*.jpg
@@ -33,6 +34,7 @@ data/handwriting/**/*.tiff
 !data/uploads/.gitkeep
 !data/processed/.gitkeep
 !data/outputs/.gitkeep
+!data/debug/.gitkeep
 !data/samples/.gitkeep
 !data/handwriting/**/.gitkeep
 models/*

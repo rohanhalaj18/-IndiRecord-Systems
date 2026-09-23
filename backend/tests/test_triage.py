@@ -57,7 +57,7 @@ def _make_image_bytes(width=800, height=1100, noise=False) -> bytes:
     img = np.ones((height, width, 3), dtype=np.uint8) * 255
     cv2.rectangle(img, (10, 10), (width - 10, height - 10), (0, 0, 0), 2)
     cv2.putText(img, "Survey No: 123/4A", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 2)
-    cv2.putText(img, "Owner: Ramesh Kumar", (30, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 1)
+    cv2.putText(img, "Owner: Test Owner 1", (30, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 1)
     # table
     for y in range(200, 500, 40):
         cv2.line(img, (20, y), (width - 20, y), (150, 150, 150), 1)

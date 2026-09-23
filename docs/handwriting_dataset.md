@@ -30,7 +30,7 @@ data/handwriting/
 - Example:
 ```
 train_001.png<TAB>Survey No: 123/4A
-train_002.png<TAB>Owner: Ramesh Kumar
+train_002.png<TAB>Owner: Test Owner 1
 train_003.png<TAB>ಸರ್ವೆ ನಂ: ೧೨೩/೪ಎ
 train_004.png<TAB>सर्वे नं: 123/4A
 ```

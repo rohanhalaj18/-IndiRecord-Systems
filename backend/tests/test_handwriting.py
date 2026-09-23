@@ -51,7 +51,7 @@ def _make_line_image(text="Survey No", width=400, height=80) -> bytes:
 def _make_handwritten_page() -> bytes:
     img = np.ones((600, 800, 3), dtype=np.uint8) * 255
     # Simulate 5 handwritten lines
-    for i, txt in enumerate(["Survey 123", "Owner Ramesh", "Village Rampur", "Area 2.5 Acre", "Khata 45"]):
+    for i, txt in enumerate(["Survey 123", "Owner Test Owner 1", "Village Test Village", "Area 2.5 Acre", "Khata 45"]):
         y = 60 + i * 100
         # Handwritten font simulation: use script font
         cv2.putText(img, txt, (30, y), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 0.8, (0, 0, 0), 1)

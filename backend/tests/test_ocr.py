@@ -41,8 +41,8 @@ def _make_land_record_image(width=800, height=1000) -> bytes:
     img = np.ones((height, width, 3), dtype=np.uint8) * 255
     cv2.rectangle(img, (10, 10), (width - 10, height - 10), (0, 0, 0), 2)
     cv2.putText(img, "Survey No: 123/4A", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 2)
-    cv2.putText(img, "Owner: Ramesh Kumar", (30, 110), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 1)
-    cv2.putText(img, "Village: Rampur", (30, 150), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 1)
+    cv2.putText(img, "Owner: Test Owner 1", (30, 110), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 1)
+    cv2.putText(img, "Village: Test Village", (30, 150), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 1)
     cv2.putText(img, "Area: 2.5 Acre", (30, 190), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 1)
     # table
     for y in range(220, 600, 40):

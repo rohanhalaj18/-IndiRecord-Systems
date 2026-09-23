@@ -23,7 +23,7 @@ data/handwriting/
 Example:
 ```
 line_001.png    Survey No: 123/4A
-line_002.png    Owner: Ramesh Kumar
+line_002.png    Owner: Test Owner 1
 line_003_kn.png ಸರ್ವೆ ನಂ: ೧೨೩/೪ಎ
 ```
 
