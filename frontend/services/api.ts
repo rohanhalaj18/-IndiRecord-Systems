@@ -135,6 +135,102 @@ export async function getTriage(id: string): Promise<TriageResponse> {
   return res.json();
 }
 
+export type FusionBox = {
+  text: string;
+  confidence: number;
+  agreement: number;
+  engines: string[];
+  status: string;
+  bbox: number[];
+  page: number;
+  language: string;
+  raw_texts: Record<string, string>;
+  raw_confidences: Record<string, number>;
+  disagreement: boolean;
+};
+
+export type FusionPage = {
+  page: number;
+  fused_text: string;
+  boxes: FusionBox[];
+  confidence: number;
+  status: string;
+};
+
+export type FusionResponse = {
+  document_id: string;
+  pages: number;
+  language: string;
+  raw_results: Record<string, any[]>;
+  fused: FusionPage[];
+  overall_confidence: number;
+  overall_status: string;
+  elapsed_seconds?: number;
+};
+
+export async function fuseOcr(id: string, force = false, language?: string): Promise<FusionResponse> {
+  const params = new URLSearchParams();
+  if (force) params.set("force", "true");
+  if (language) params.set("language", language);
+  const url = `${API_BASE}/api/documents/${id}/ocr/fuse${params.toString() ? `?${params.toString()}` : ""}`;
+  const res = await fetch(url, { method: "POST" });
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || `Fusion failed: ${res.status}`);
+    } catch {
+      throw new Error(`Fusion failed: ${res.status} ${text}`);
+    }
+  }
+  return res.json();
+}
+
+export async function getFusion(id: string): Promise<FusionResponse> {
+  const res = await fetch(`${API_BASE}/api/documents/${id}/ocr/fuse`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Fusion not found: ${res.status}`);
+  return res.json();
+}
+
+export type FieldResult = {
+  value: any;
+  confidence: number;
+  source: string;
+  method: string;
+  unit?: string | null;
+};
+
+export type ExtractionResponse = {
+  document_id: string;
+  fields: Record<string, FieldResult>;
+  overall_confidence: number;
+  ocr_text: string;
+  ocr_source: string;
+  language: string;
+  elapsed_seconds: number;
+};
+
+export async function extractFields(id: string, force = false): Promise<ExtractionResponse> {
+  const url = `${API_BASE}/api/documents/${id}/extract${force ? "?force=true" : ""}`;
+  const res = await fetch(url, { method: "POST" });
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || `Extract failed: ${res.status}`);
+    } catch {
+      throw new Error(`Extract failed: ${res.status} ${text}`);
+    }
+  }
+  return res.json();
+}
+
+export async function getExtraction(id: string): Promise<ExtractionResponse> {
+  const res = await fetch(`${API_BASE}/api/documents/${id}/extract`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Extraction not found: ${res.status}`);
+  return res.json();
+}
+
 export type OcrBox = {
   text: string;
   confidence: number;
