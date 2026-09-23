@@ -15,13 +15,21 @@ import {
   getTriage,
   runOcr,
   getOcr,
+  fuseOcr,
+  getFusion,
+  extractFields,
+  getExtraction,
   type PreprocessResponse,
   type TriageResponse,
   type OcrResponse,
+  type FusionResponse,
+  type ExtractionResponse,
 } from "@/services/api";
 import type { Document } from "@/types";
 import { TriageFlow } from "@/components/triage/TriageFlow";
 import { OcrViewer } from "@/components/ocr/OcrViewer";
+import { FusionView } from "@/components/fusion/FusionView";
+import { ExtractionTable } from "@/components/extraction/ExtractionTable";
 
 export default function DocumentDetailPage() {
   const params = useParams();
@@ -47,6 +55,14 @@ export default function DocumentDetailPage() {
   const [ocrResult, setOcrResult] = useState<OcrResponse | null>(null);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [ocrLanguage, setOcrLanguage] = useState<string>("");
+
+  const [fusionRunning, setFusionRunning] = useState(false);
+  const [fusionResult, setFusionResult] = useState<FusionResponse | null>(null);
+  const [fusionError, setFusionError] = useState<string | null>(null);
+
+  const [extracting, setExtracting] = useState(false);
+  const [extraction, setExtraction] = useState<ExtractionResponse | null>(null);
+  const [extractionError, setExtractionError] = useState<string | null>(null);
 
   const fetchDoc = useCallback(async () => {
     try {
@@ -86,6 +102,20 @@ export default function DocumentDetailPage() {
         setOcrResult(o);
       } catch {
         // no ocr yet
+      }
+      // try to fetch fusion if exists
+      try {
+        const f = await getFusion(id);
+        setFusionResult(f);
+      } catch {
+        // no fusion yet
+      }
+      // try to fetch extraction if exists
+      try {
+        const ex = await getExtraction(id);
+        setExtraction(ex);
+      } catch {
+        // no extraction yet
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
@@ -158,6 +188,32 @@ export default function DocumentDetailPage() {
       setOcrError(e instanceof Error ? e.message : String(e));
     } finally {
       setOcrRunning(false);
+    }
+  };
+
+  const handleFusion = async (force = false) => {
+    setFusionRunning(true);
+    setFusionError(null);
+    try {
+      const res = await fuseOcr(id, force, ocrLanguage.trim() || undefined);
+      setFusionResult(res);
+    } catch (e: unknown) {
+      setFusionError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFusionRunning(false);
+    }
+  };
+
+  const handleExtract = async (force = false) => {
+    setExtracting(true);
+    setExtractionError(null);
+    try {
+      const res = await extractFields(id, force);
+      setExtraction(res);
+    } catch (e: unknown) {
+      setExtractionError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setExtracting(false);
     }
   };
 
@@ -367,6 +423,95 @@ export default function DocumentDetailPage() {
                   triage: {ocrResult.recommended_ocr} → {ocrResult.engine_used}
                 </span>
               </div>
+            )}
+          </div>
+
+          {/* Fusion Section */}
+          <div className="mb-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Stage 6 — OCR Fusion & Confidence</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Compare PaddleOCR · Tesseract · TrOCR · Regional → weighted + agreement bonus - disagreement penalty → HIGH/MEDIUM/LOW/CONFLICT
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handleFusion(false)}
+                  disabled={fusionRunning}
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  {fusionRunning ? "Fusing…" : fusionResult ? "Re-run Fusion" : "Run Fusion"}
+                </button>
+                <button
+                  onClick={() => handleFusion(true)}
+                  disabled={fusionRunning}
+                  className="rounded-lg bg-white px-3 py-2 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                >
+                  Force
+                </button>
+              </div>
+            </div>
+
+            {fusionError && (
+              <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">{fusionError}</div>
+            )}
+
+            <div className="mt-4">
+              <FusionView fusion={fusionResult} />
+            </div>
+
+            {fusionResult && (
+              <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono text-slate-600">
+                  Fusion: {fusionResult.elapsed_seconds?.toFixed(2)}s · {fusionResult.fused.reduce((s, p) => s + p.boxes.length, 0)} boxes
+                </span>
+                <span className={`rounded-full px-2.5 py-1 font-medium ring-1 ${fusionResult.overall_status === "HIGH_CONFIDENCE" ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : fusionResult.overall_status === "CONFLICT" ? "bg-red-50 text-red-700 ring-red-200" : "bg-amber-50 text-amber-700 ring-amber-200"}`}>
+                  {fusionResult.overall_status} · {(fusionResult.overall_confidence * 100).toFixed(0)}%
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Extraction Section */}
+          <div className="mb-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Stage 7 — Land Record Extraction</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Hybrid regex + rules + dict + light NLP on fused OCR · {extraction ? `${Object.keys(extraction.fields).length} fields · ${(extraction.overall_confidence * 100).toFixed(0)}% overall` : "no result yet"}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handleExtract(false)}
+                  disabled={extracting}
+                  className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-60"
+                >
+                  {extracting ? "Extracting…" : extraction ? "Re-run Extract" : "Run Extract"}
+                </button>
+                <button
+                  onClick={() => handleExtract(true)}
+                  disabled={extracting}
+                  className="rounded-lg bg-white px-3 py-2 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                >
+                  Force
+                </button>
+              </div>
+            </div>
+
+            {extractionError && (
+              <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">{extractionError}</div>
+            )}
+
+            <div className="mt-4">
+              <ExtractionTable extraction={extraction} ocrText={fusionResult?.fused.map((p) => p.fused_text).join(" ") || ocrResult?.results.map((r) => r.text).join(" ") || ""} />
+            </div>
+
+            {extraction && (
+              <p className="mt-3 text-xs text-slate-500">
+                Dictionaries: survey/khata/area/mutation/land_type (configurable) · Area units: acre/gunta/hectare/cent/sqft/bigha · Every field has confidence · Inspect OCR → field mapping via table.
+              </p>
             )}
           </div>
 

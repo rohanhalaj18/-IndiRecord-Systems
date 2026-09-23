@@ -96,3 +96,54 @@ export type OcrResponse = {
   elapsed_seconds: number;
   fallback_used: boolean;
 };
+
+export type FusionBox = {
+  text: string;
+  confidence: number;
+  agreement: number;
+  engines: string[];
+  status: string;
+  bbox: number[];
+  page: number;
+  language: string;
+  raw_texts: Record<string, string>;
+  raw_confidences: Record<string, number>;
+  disagreement: boolean;
+};
+
+export type FusionPage = {
+  page: number;
+  fused_text: string;
+  boxes: FusionBox[];
+  confidence: number;
+  status: string;
+};
+
+export type FusionResponse = {
+  document_id: string;
+  pages: number;
+  language: string;
+  raw_results: Record<string, any[]>;
+  fused: FusionPage[];
+  overall_confidence: number;
+  overall_status: string;
+  elapsed_seconds?: number;
+};
+
+export type FieldResult = {
+  value: any;
+  confidence: number;
+  source: string;
+  method: string;
+  unit?: string | null;
+};
+
+export type ExtractionResponse = {
+  document_id: string;
+  fields: Record<string, FieldResult>;
+  overall_confidence: number;
+  ocr_text: string;
+  ocr_source: string;
+  language: string;
+  elapsed_seconds: number;
+};
