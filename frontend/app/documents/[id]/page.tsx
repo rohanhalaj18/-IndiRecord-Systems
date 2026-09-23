@@ -13,11 +13,15 @@ import {
   listImages,
   triageDocument,
   getTriage,
+  runOcr,
+  getOcr,
   type PreprocessResponse,
   type TriageResponse,
+  type OcrResponse,
 } from "@/services/api";
 import type { Document } from "@/types";
 import { TriageFlow } from "@/components/triage/TriageFlow";
+import { OcrViewer } from "@/components/ocr/OcrViewer";
 
 export default function DocumentDetailPage() {
   const params = useParams();
@@ -38,6 +42,11 @@ export default function DocumentDetailPage() {
   const [triaging, setTriaging] = useState(false);
   const [triageResult, setTriageResult] = useState<TriageResponse | null>(null);
   const [triageError, setTriageError] = useState<string | null>(null);
+
+  const [ocrRunning, setOcrRunning] = useState(false);
+  const [ocrResult, setOcrResult] = useState<OcrResponse | null>(null);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+  const [ocrLanguage, setOcrLanguage] = useState<string>("");
 
   const fetchDoc = useCallback(async () => {
     try {
@@ -70,6 +79,13 @@ export default function DocumentDetailPage() {
         setTriageResult(t);
       } catch {
         // no triage yet
+      }
+      // try to fetch OCR if exists
+      try {
+        const o = await getOcr(id);
+        setOcrResult(o);
+      } catch {
+        // no ocr yet
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
@@ -114,6 +130,34 @@ export default function DocumentDetailPage() {
       setTriageError(e instanceof Error ? e.message : String(e));
     } finally {
       setTriaging(false);
+    }
+  };
+
+  const handleOcr = async () => {
+    setOcrRunning(true);
+    setOcrError(null);
+    try {
+      const lang = ocrLanguage.trim() || undefined;
+      const res = await runOcr(id, false, lang);
+      setOcrResult(res);
+    } catch (e: unknown) {
+      setOcrError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOcrRunning(false);
+    }
+  };
+
+  const handleOcrForce = async () => {
+    setOcrRunning(true);
+    setOcrError(null);
+    try {
+      const lang = ocrLanguage.trim() || undefined;
+      const res = await runOcr(id, true, lang);
+      setOcrResult(res);
+    } catch (e: unknown) {
+      setOcrError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOcrRunning(false);
     }
   };
 
@@ -260,6 +304,64 @@ export default function DocumentDetailPage() {
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono text-slate-600">Triage: {triageResult.elapsed_seconds}s</span>
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">
                   Next: OCR router will use <b>{triageResult.recommended_ocr}</b>
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* OCR Section */}
+          <div className="mb-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Stage 4 — Multilingual OCR Engine</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Router: <b>{triageResult?.recommended_ocr || "printed"}</b> → {ocrResult ? `${ocrResult.engine_used} · ${ocrResult.language}` : "no result yet"} · Raw boxes preserved, low confidence → review
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="lang override (en, hi, kn...)"
+                  value={ocrLanguage}
+                  onChange={(e) => setOcrLanguage(e.target.value)}
+                  className="w-36 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                />
+                <button
+                  onClick={handleOcr}
+                  disabled={ocrRunning}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {ocrRunning ? "OCR…" : ocrResult ? "Re-run OCR" : "Run OCR"}
+                </button>
+                <button
+                  onClick={handleOcrForce}
+                  disabled={ocrRunning}
+                  className="rounded-lg bg-white px-3 py-2 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                  title="Force re-run even if cached"
+                >
+                  Force
+                </button>
+              </div>
+            </div>
+
+            {ocrError && (
+              <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">{ocrError}</div>
+            )}
+
+            <div className="mt-4">
+              <OcrViewer ocr={ocrResult} imageUrl={hasPreprocessed ? processedUrl : `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/documents/${id}/file`} />
+            </div>
+
+            {ocrResult && (
+              <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono text-slate-600">
+                  OCR: {ocrResult.elapsed_seconds}s · {ocrResult.raw_boxes.length} boxes
+                </span>
+                <span className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${ocrResult.fallback_used ? "bg-amber-50 text-amber-700 ring-amber-200" : "bg-emerald-50 text-emerald-700 ring-emerald-200"}`}>
+                  {ocrResult.fallback_used ? "fallback/mock" : "engine " + ocrResult.engine_used}
+                </span>
+                <span className="rounded-full bg-violet-50 px-2.5 py-1 text-violet-700 ring-1 ring-violet-200">
+                  triage: {ocrResult.recommended_ocr} → {ocrResult.engine_used}
                 </span>
               </div>
             )}
