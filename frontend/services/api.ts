@@ -123,6 +123,61 @@ export async function getTriage(id: string): Promise<TriageResponse> {
   return res.json();
 }
 
+export type OcrBox = {
+  text: string;
+  confidence: number;
+  bbox: [number, number, number, number];
+  page: number;
+  engine: string;
+  language: string;
+};
+
+export type OcrPageResult = {
+  page: number;
+  text: string;
+  boxes: OcrBox[];
+  confidence: number;
+  engine: string;
+  language: string;
+};
+
+export type OcrResponse = {
+  document_id: string;
+  pages: number;
+  engine_used: string;
+  language: string;
+  script?: string | null;
+  recommended_ocr?: string | null;
+  results: OcrPageResult[];
+  raw_boxes: OcrBox[];
+  elapsed_seconds: number;
+  fallback_used: boolean;
+};
+
+export async function runOcr(id: string, force = false, language?: string): Promise<OcrResponse> {
+  const params = new URLSearchParams();
+  if (force) params.set("force", "true");
+  if (language) params.set("language", language);
+  const url = `${API_BASE}/api/documents/${id}/ocr${params.toString() ? `?${params.toString()}` : ""}`;
+  const res = await fetch(url, { method: "POST" });
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || `OCR failed: ${res.status}`);
+    } catch {
+      throw new Error(`OCR failed: ${res.status} ${text}`);
+    }
+  }
+  return res.json();
+}
+
+export async function getOcr(id: string): Promise<OcrResponse> {
+  const res = await fetch(`${API_BASE}/api/documents/${id}/ocr`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`OCR not found: ${res.status}`);
+  return res.json();
+}
+
 // Upload with progress callback using XHR
 export function uploadDocument(
   file: File,

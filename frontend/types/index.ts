@@ -65,3 +65,34 @@ export type TriageResponse = {
   recommended_ocr: string;
   elapsed_seconds: number;
 };
+
+export type OcrBox = {
+  text: string;
+  confidence: number;
+  bbox: [number, number, number, number];
+  page: number;
+  engine: string;
+  language: string;
+};
+
+export type OcrPageResult = {
+  page: number;
+  text: string;
+  boxes: OcrBox[];
+  confidence: number;
+  engine: string;
+  language: string;
+};
+
+export type OcrResponse = {
+  document_id: string;
+  pages: number;
+  engine_used: string;
+  language: string;
+  script?: string | null;
+  recommended_ocr?: string | null;
+  results: OcrPageResult[];
+  raw_boxes: OcrBox[];
+  elapsed_seconds: number;
+  fallback_used: boolean;
+};

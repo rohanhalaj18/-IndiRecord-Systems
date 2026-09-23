@@ -84,8 +84,16 @@ class Settings(BaseSettings):
     preprocess_binarization_block_size: int = Field(default=11, alias="PREPROCESS_BINARIZATION_BLOCK_SIZE")
     preprocess_binarization_c: int = Field(default=2, alias="PREPROCESS_BINARIZATION_C")
 
-    # OCR / AI placeholders
+    # OCR (Stage 4)
     ocr_engine: str = Field(default="paddleocr", alias="OCR_ENGINE")
+    ocr_fallback_enabled: bool = Field(default=True, alias="OCR_FALLBACK_ENABLED")
+    ocr_confidence_threshold: float = Field(default=0.5, alias="OCR_CONFIDENCE_THRESHOLD")
+    ocr_max_pages: int = Field(default=5, alias="OCR_MAX_PAGES")
+    ocr_tesseract_cmd: str | None = Field(default=None, alias="OCR_TESSERACT_CMD")
+    ocr_paddle_lang_map: str = Field(
+        default="en:en,hi:hi,kn:kn,ta:ta,te:te,gu:gu,bn:bn,ml:ml,mr:mr,pa:pa",
+        alias="OCR_PADDLE_LANG_MAP",
+    )
     default_language: str = Field(default="en", alias="DEFAULT_LANGUAGE")
     supported_languages: str = Field(
         default="en,hi,mr,kn,ta,te,gu,bn,ml,pa", alias="SUPPORTED_LANGUAGES"
