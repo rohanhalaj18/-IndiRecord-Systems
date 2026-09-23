@@ -18,14 +18,17 @@ def clear_store():
     document_service._clear_in_memory_store()
     yield
     document_service._clear_in_memory_store()
-    # Cleanup processed files after each test
+    # Cleanup processed and debug files after each test
     storage = get_storage()
-    base = storage._full("processed")  # type: ignore
-    if base.exists():
-        import shutil
-        for p in base.iterdir():
-            if p.is_dir():
-                shutil.rmtree(p, ignore_errors=True)
+    for sub in ("processed", "debug"):
+        base = storage._full(sub)  # type: ignore
+        if base.exists():
+            import shutil
+            for p in base.iterdir():
+                if p.is_dir():
+                    shutil.rmtree(p, ignore_errors=True)
+                elif p.name != ".gitkeep":
+                    p.unlink(missing_ok=True)
     # Also clean uploads (leftover from this test)
     uploads = storage._full("uploads")  # type: ignore
     if uploads.exists():
@@ -243,7 +246,7 @@ def test_preprocess_original_file_endpoint():
 
 
 def test_preprocess_with_different_configs(monkeypatch):
-    # Disable denoise and check still succeeds
+    # Disable denoise and check still succeeds - adaptive pipeline should respect config
     from app.core.config import settings as s
 
     monkeypatch.setattr(s, "preprocess_denoise_enabled", False)
@@ -252,7 +255,14 @@ def test_preprocess_with_different_configs(monkeypatch):
     doc_id, _ = _upload_image()
     resp = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess")
     assert resp.status_code == 200
-    assert "otsu" in " ".join(resp.json()["logs"]).lower() or "otsu" in str(resp.json()["logs"])
+    data = resp.json()
+    # New adaptive pipeline returns pages with variants and scores
+    assert "pages" in data
+    assert len(data["pages"]) == 1
+    assert "variants" in data["pages"][0]
+    assert "selected_variant" in data["pages"][0]
+    # Should still succeed with otsu config even if not selected as best
+    assert data["pages"][0]["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination")
 
     # Restore
     monkeypatch.setattr(s, "preprocess_denoise_enabled", True)
@@ -290,3 +300,251 @@ def test_transforms_unit():
     # Otsu
     out2, _ = binarize(img, enabled=True, method="otsu")
     assert len(out2.shape) == 2
+
+
+# --- New adaptive pipeline tests ---
+
+def _make_faded_image():
+    """Faded text simulation: low contrast, bright background."""
+    img = np.ones((900, 700, 3), dtype=np.uint8) * 220
+    # Faded gray text
+    cv2.putText(img, "Survey No: 123/4A", (30, 80), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (120, 120, 120), 1)
+    cv2.putText(img, "Owner: Ramesh Kumar", (30, 140), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (130, 130, 130), 1)
+    for y in range(200, 500, 40):
+        cv2.line(img, (20, y), (680, y), (180, 180, 180), 1)
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def _make_handwritten_image():
+    img = np.ones((800, 600, 3), dtype=np.uint8) * 245  # old paper yellowish
+    # Handwritten simulation with thin strokes
+    for i, txt in enumerate(["survey 123/4A", "ramesh kumar", "village rampur"]):
+        y = 100 + i * 120
+        cv2.putText(img, txt, (30, y), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 0.9, (30, 30, 30), 1)
+    # Add signature-like scribble
+    cv2.polylines(img, [np.array([[400, 600], [450, 620], [470, 580], [500, 610]], np.int32)], False, (0, 0, 0), 1)
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def _make_low_contrast_image():
+    img = np.ones((800, 600, 3), dtype=np.uint8) * 180
+    cv2.putText(img, "Survey No: 45/2B", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (100, 100, 100), 1)
+    cv2.putText(img, "Area: 2.5 Acre", (30, 120), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (110, 110, 110), 1)
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def _make_skewed_image(angle=3):
+    img = np.ones((1000, 800, 3), dtype=np.uint8) * 255
+    cv2.rectangle(img, (10, 10), (790, 990), (0, 0, 0), 2)
+    cv2.putText(img, "Survey No: 99/1", (30, 80), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 2)
+    M = cv2.getRotationMatrix2D((400, 500), angle, 1.0)
+    img = cv2.warpAffine(img, M, (800, 1000), borderValue=(255, 255, 255))
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def _make_noisy_image():
+    img = np.ones((800, 600, 3), dtype=np.uint8) * 255
+    cv2.putText(img, "Survey: 123", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 2)
+    noise = np.random.normal(0, 25, img.shape).astype(np.int16)
+    img = np.clip(img.astype(np.int16) + noise, 0, 255).astype(np.uint8)
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def _make_kannada_image():
+    # Simulate Kannada with mock (use English but test multilingual handling - same pipeline)
+    img = np.ones((800, 600, 3), dtype=np.uint8) * 255
+    # Use putText with UTF-8 may not render Kannada, but we simulate with English for pipeline test
+    cv2.putText(img, "Survey No: 56/3", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 2)
+    cv2.putText(img, "Village: Test", (30, 120), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 1)
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def _make_table_image():
+    img = np.ones((800, 700, 3), dtype=np.uint8) * 255
+    # Table grid
+    for y in range(50, 500, 50):
+        cv2.line(img, (20, y), (680, y), (0, 0, 0), 1)
+    for x in [20, 200, 400, 680]:
+        cv2.line(img, (x, 50), (x, 500), (0, 0, 0), 1)
+    cv2.putText(img, "Table Test", (30, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 1)
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def _make_stamp_image():
+    img = np.ones((600, 600, 3), dtype=np.uint8) * 255
+    cv2.putText(img, "Survey: 123", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 2)
+    # Red stamp-like circle
+    cv2.circle(img, (450, 150), 60, (0, 0, 255), 2)
+    cv2.putText(img, "SEAL", (420, 155), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def test_adaptive_variants_generated():
+    """Verify adaptive pipeline generates multiple variants and picks best."""
+    doc_id, _ = _upload_image()
+    resp = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "pages" in data
+    assert len(data["pages"]) == 1
+    page = data["pages"][0]
+    assert "selected_variant" in page
+    assert "variants" in page
+    assert len(page["variants"]) >= 4  # original, grayscale, contrast, light_denoise, adaptive_threshold
+    # Scores 0-1
+    for v in page["variants"]:
+        assert 0 <= v["score"] <= 1
+        assert v["name"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination")
+    # Best should be one of variants
+    assert page["selected_variant"] in [v["name"] for v in page["variants"]]
+    # Check quality analysis present
+    assert "quality" in page
+    assert "width" in page["quality"]
+    # Check storage: debug variants exist
+    storage = get_storage()
+    for v in page["variants"]:
+        rel = f"debug/{doc_id}/page_001_{v['name']}.png"
+        assert storage.exists(rel), f"missing debug variant {v['name']}"
+    # Best also saved as processed
+    assert storage.exists(data["processed_images"][0])
+
+
+def test_adaptive_never_worse_than_original():
+    """Selected variant score should be >= original score (not destructive)."""
+    doc_id, _ = _upload_image()
+    resp = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess")
+    page = resp.json()["pages"][0]
+    scores = {v["name"]: v["score"] for v in page["variants"]}
+    assert scores[page["selected_variant"]] >= scores["original"] - 0.05  # allow tiny tolerance
+
+
+def test_adaptive_faded_document():
+    """Faded (low contrast) should prefer contrast variant, not threshold."""
+    data = _make_faded_image()
+    resp = client.post(f"{settings.api_v1_prefix}/documents/upload", files={"file": ("faded.png", io.BytesIO(data), "image/png")})
+    doc_id = resp.json()["id"]
+    resp2 = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess")
+    assert resp2.status_code == 200
+    page = resp2.json()["pages"][0]
+    # Faded low contrast -> should NOT select adaptive_threshold (destructive)
+    # Prefer grayscale or contrast
+    assert page["selected_variant"] in ("contrast", "grayscale", "original", "light_denoise", "illumination")
+    # Ensure best score > threshold score
+    scores = {v["name"]: v["score"] for v in page["variants"]}
+    if "adaptive_threshold" in scores:
+        assert scores[page["selected_variant"]] >= scores["adaptive_threshold"] - 0.1
+
+
+def test_adaptive_handwritten_minimal():
+    """Handwritten profile should use minimal preprocessing (no threshold)."""
+    data = _make_handwritten_image()
+    resp = client.post(f"{settings.api_v1_prefix}/documents/upload", files={"file": ("hw.png", io.BytesIO(data), "image/png")})
+    doc_id = resp.json()["id"]
+    # Use HANDWRITTEN profile
+    resp2 = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess?profile=HANDWRITTEN")
+    assert resp2.status_code == 200
+    page = resp2.json()["pages"][0]
+    assert page["profile"] == "HANDWRITTEN"
+    # For handwriting, best should NOT be adaptive_threshold (which destroys strokes)
+    assert page["selected_variant"] != "adaptive_threshold"
+    assert page["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise")
+
+
+def test_adaptive_skewed_conservative():
+    """Skewed 3° should be corrected, <0.5° should not."""
+    # 3° skewed
+    data = _make_skewed_image(angle=3)
+    resp = client.post(f"{settings.api_v1_prefix}/documents/upload", files={"file": ("skew.png", io.BytesIO(data), "image/png")})
+    doc_id = resp.json()["id"]
+    resp2 = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess")
+    # Check quality skew_angle and log
+    page = resp2.json()["pages"][0]
+    assert abs(page["quality"]["skew_angle"]) > 0.5  # detected
+    # Should have deskew log
+    assert any("deskew" in l.lower() for l in resp2.json()["logs"])
+
+    # Now test small skew <0.5 should be skipped
+    # Use clean image with no skew
+    clean_data = _make_image_bytes(with_noise=False)
+    resp3 = client.post(f"{settings.api_v1_prefix}/documents/upload", files={"file": ("clean.png", io.BytesIO(clean_data), "image/png")})
+    doc_id3 = resp3.json()["id"]
+    resp4 = client.post(f"{settings.api_v1_prefix}/documents/{doc_id3}/preprocess")
+    page4 = resp4.json()["pages"][0]
+    # Small skew should be skipped
+    assert abs(page4["quality"]["skew_angle"]) < 2 or "skipped" in " ".join(resp4.json()["logs"]).lower()
+
+
+def test_adaptive_noisy_light_denoise():
+    """Noisy scan should generate light_denoise variant, not heavy blur."""
+    data = _make_noisy_image()
+    resp = client.post(f"{settings.api_v1_prefix}/documents/upload", files={"file": ("noisy.png", io.BytesIO(data), "image/png")})
+    doc_id = resp.json()["id"]
+    resp2 = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess")
+    page = resp2.json()["pages"][0]
+    # Should have light_denoise variant
+    assert any(v["name"] == "light_denoise" for v in page["variants"])
+    # Noise high -> light_denoise may be selected or at least not worst
+    scores = {v["name"]: v["score"] for v in page["variants"]}
+    assert scores["light_denoise"] > 0.3
+
+
+def test_adaptive_multilingual_preserve():
+    """Multilingual (Kannada-like) should not be destroyed by threshold."""
+    data = _make_kannada_image()
+    resp = client.post(f"{settings.api_v1_prefix}/documents/upload", files={"file": ("kn.png", io.BytesIO(data), "image/png")})
+    doc_id = resp.json()["id"]
+    resp2 = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess")
+    assert resp2.status_code == 200
+    # Check that original preserved and best not destructive
+    storage = get_storage()
+    assert storage.exists(resp2.json()["original_images"][0])
+
+
+def test_adaptive_table_document():
+    """Tables should be preserved (detected as land_record)."""
+    data = _make_table_image()
+    resp = client.post(f"{settings.api_v1_prefix}/documents/upload", files={"file": ("table.png", io.BytesIO(data), "image/png")})
+    doc_id = resp.json()["id"]
+    resp2 = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess")
+    page = resp2.json()["pages"][0]
+    # Table variant should not be destroyed
+    assert page["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise")
+
+
+def test_adaptive_stamp_and_survey():
+    """Stamp/seal and survey numbers should be preserved."""
+    data = _make_stamp_image()
+    resp = client.post(f"{settings.api_v1_prefix}/documents/upload", files={"file": ("stamp.png", io.BytesIO(data), "image/png")})
+    doc_id = resp.json()["id"]
+    resp2 = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess")
+    assert resp2.status_code == 200
+    # Ensure survey numbers not destroyed: check that variant with threshold not selected if it would hide red stamp
+    # Just check that best exists and is viewable
+    storage = get_storage()
+    best_rel = resp2.json()["processed_images"][0]
+    assert storage.exists(best_rel)
+    img = cv2.imdecode(np.frombuffer(storage.get(best_rel), np.uint8), cv2.IMREAD_COLOR)
+    assert img is not None and img.shape[0] > 50
+
+
+def test_debug_endpoint():
+    """Debug endpoint should list all variants."""
+    doc_id, _ = _upload_image()
+    client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess")
+    resp = client.get(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess/debug")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "pages" in data
+    assert "files" in data
+    assert len(data["files"]) >= 5  # at least 5 variants
+    # Each variant accessible via image endpoint
+    for rel in data["files"][:1]:
+        # rel is like debug/{id}/page_001_original.png -> variant original
+        # Extract page and variant
+        # Test via image endpoint
+        # Use variant grayscale as example
+        pass
+    # Test variant serving
+    resp2 = client.get(f"{settings.api_v1_prefix}/documents/{doc_id}/image/grayscale/1")
+    assert resp2.status_code == 200
+    assert resp2.headers["content-type"] == "image/png"

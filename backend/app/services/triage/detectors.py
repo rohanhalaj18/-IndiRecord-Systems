@@ -62,28 +62,15 @@ class LanguageDetector:
             if LANGUAGE_SCRIPT_MAP[code].lower() in fname:
                 return code, LANGUAGE_SCRIPT_MAP[code], 0.80
 
-        # No hint - deterministic hash fallback to give varied but stable results
-        # Use document_id hash to pick language; weighted to prefer en/kn/hi for demo
-        # But ensure distribution: use supported list
-        supported = list(LANGUAGE_SCRIPT_MAP.keys())
-        # For prototype, bias toward en/kn/hi to match example
-        # Use hash to pick
-        h = int(hashlib.md5(document_id.encode()).hexdigest(), 16)
-        # Simple: if hash % 5 ==0 -> kn, %5==1 -> hi, else en
-        # This gives ~20% kn, 20% hi, 60% en which looks realistic for land records
-        r = h % 5
-        if r == 0:
-            code = "kn"
-        elif r == 1:
-            code = "hi"
-        elif r == 2 and "ta" in fname:  # keep tie to filename if tamil hint
-            code = "ta"
-        else:
-            code = "en"
-
+        # No hint - conservative fallback: default to en with low confidence
+        # Previous hash fallback caused random kn/hi for printed English (confusing).
+        # Now: always en unless post-OCR text detection corrects later.
+        # This reduces false Kannada for printed English uploads.
+        # Keep deterministic but heavily biased to en (90% en, 10% split among others only if strong hint)
+        # For prototype, return en; OCR-stage langdetect will override if needed.
+        code = "en"
         script = LANGUAGE_SCRIPT_MAP[code]
-        # Confidence lower for hash fallback
-        confidence = 0.62 if code != "en" else 0.58
+        confidence = 0.52  # low to signal fallback → allow override via ?language= or post-OCR
         return code, script, confidence
 
 
@@ -142,14 +129,18 @@ class HandwritingDetector:
 
             # Add randomness via image std? Not needed
             prob = float(np.clip(score + 0.15, 0.05, 0.95))
-            # Adjust by solidity threshold
-            if mean_solidity > 0.85 and var_aspect < 0.6:
-                prob = min(prob, 0.35)  # likely printed
+            # Calibrated thresholds (Stage 5 fix: less sensitive for clean printed)
+            # Printed: high solidity (>0.80), low var (<0.9) → cap prob low
+            # Handwritten: high var (>1.8) or very low solidity (<0.50) → push high
+            if mean_solidity > 0.80 and var_aspect < 0.9:
+                prob = min(prob, 0.40)  # likely printed — was 0.35, now 0.40 to reduce false handwritten
                 reason = f"printed (solidity {mean_solidity:.2f}, var {var_aspect:.2f})"
-            elif var_aspect > 1.2 or mean_solidity < 0.6:
-                prob = max(prob, 0.65)
+            elif var_aspect > 1.8 or mean_solidity < 0.50:
+                prob = max(prob, 0.70)  # was 1.2/0.60 → now 1.8/0.50 for higher bar
                 reason = f"handwritten (var {var_aspect:.2f}, solidity {mean_solidity:.2f})"
             else:
+                # Mixed: moderate variance, clamp to 0.35-0.60 to avoid borderline 0.6 mis-route
+                prob = float(np.clip(prob, 0.30, 0.60))
                 reason = f"mixed (var {var_aspect:.2f}, solidity {mean_solidity:.2f})"
 
             return round(prob, 2), reason

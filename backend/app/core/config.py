@@ -94,6 +94,15 @@ class Settings(BaseSettings):
         default="en:en,hi:hi,kn:kn,ta:ta,te:te,gu:gu,bn:bn,ml:ml,mr:mr,pa:pa",
         alias="OCR_PADDLE_LANG_MAP",
     )
+    # Handwriting OCR - TrOCR (Stage 5)
+    trocr_model_name: str = Field(
+        default="microsoft/trocr-base-handwritten", alias="TROCR_MODEL_NAME"
+    )
+    trocr_device: str = Field(default="auto", alias="TROCR_DEVICE")  # auto | cpu | cuda
+    trocr_max_length: int = Field(default=64, alias="TROCR_MAX_LENGTH")
+    trocr_batch_size: int = Field(default=4, alias="TROCR_BATCH_SIZE")
+    handwriting_line_min_height: int = Field(default=18, alias="HANDWRITING_LINE_MIN_HEIGHT")
+    handwriting_line_min_width: int = Field(default=40, alias="HANDWRITING_LINE_MIN_WIDTH")
     default_language: str = Field(default="en", alias="DEFAULT_LANGUAGE")
     supported_languages: str = Field(
         default="en,hi,mr,kn,ta,te,gu,bn,ml,pa", alias="SUPPORTED_LANGUAGES"
