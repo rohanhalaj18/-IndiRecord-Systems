@@ -38,15 +38,27 @@ export async function deleteDocument(id: string): Promise<void> {
   if (!res.ok && res.status !== 204) throw new Error(`Failed to delete ${id}: ${res.status}`);
 }
 
+export type VariantScore = { name: string; score: number };
+export type PagePreprocessResult = {
+  page: number;
+  selected_variant: string;
+  variants: VariantScore[];
+  quality: Record<string, unknown>;
+  profile: string;
+  logs: string[];
+};
 export type PreprocessResponse = {
   document_id: string;
   pages_processed: number;
   status: string;
   processed_images: string[];
   original_images: string[];
+  debug_images?: string[];
+  pages?: PagePreprocessResult[];
   logs: string[];
   errors: string[];
   elapsed_seconds: number;
+  profile?: string;
 };
 
 export async function preprocessDocument(id: string): Promise<PreprocessResponse> {

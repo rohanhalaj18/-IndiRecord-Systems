@@ -70,10 +70,11 @@ class Settings(BaseSettings):
     jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
     jwt_expire_minutes: int = Field(default=60, alias="JWT_EXPIRE_MINUTES")
 
-    # Preprocessing (Stage 2)
+    # Preprocessing (Stage 2) - Adaptive (reworked)
     preprocess_dpi: int = Field(default=200, alias="PREPROCESS_DPI")
     preprocess_orientation_enabled: bool = Field(default=True, alias="PREPROCESS_ORIENTATION_ENABLED")
     preprocess_deskew_enabled: bool = Field(default=True, alias="PREPROCESS_DESKEW_ENABLED")
+    preprocess_deskew_threshold: float = Field(default=0.5, alias="PREPROCESS_DESKEW_THRESHOLD")
     preprocess_denoise_enabled: bool = Field(default=True, alias="PREPROCESS_DENOISE_ENABLED")
     preprocess_denoise_h: int = Field(default=10, alias="PREPROCESS_DENOISE_H")
     preprocess_clahe_enabled: bool = Field(default=True, alias="PREPROCESS_CLAHE_ENABLED")
@@ -83,6 +84,10 @@ class Settings(BaseSettings):
     preprocess_binarization_method: str = Field(default="adaptive", alias="PREPROCESS_BINARIZATION_METHOD")  # adaptive | otsu
     preprocess_binarization_block_size: int = Field(default=11, alias="PREPROCESS_BINARIZATION_BLOCK_SIZE")
     preprocess_binarization_c: int = Field(default=2, alias="PREPROCESS_BINARIZATION_C")
+    # Adaptive thresholds (conservative)
+    preprocess_noise_threshold: float = Field(default=0.08, alias="PREPROCESS_NOISE_THRESHOLD")
+    preprocess_contrast_threshold: float = Field(default=40, alias="PREPROCESS_CONTRAST_THRESHOLD")
+    preprocess_background_var_threshold: float = Field(default=12, alias="PREPROCESS_BG_VAR_THRESHOLD")
 
     # OCR (Stage 4)
     ocr_engine: str = Field(default="paddleocr", alias="OCR_ENGINE")

@@ -178,9 +178,9 @@ def _trocr_infer_batch(crops: List[np.ndarray], language: str = "en") -> List[Tu
             # Deterministic mock
             hsh = int(hashlib.md5(f"{language}-{w}-{h}-{mean:.0f}".encode()).hexdigest(), 16)
             snippets = {
-                "en": ["Survey No: 123/4A", "Owner: Ramesh Kumar", "Village Rampur", "Area 2.5 Acre", "Khata 45", "Handwritten text"],
-                "kn": ["ಸರ್ವೆ ೧೨೩/೪ಎ", "ಮಾಲೀಕ ರಮೇಶ್", "ಗ್ರಾಮ ರಾಂಪುರ"],
-                "hi": ["सर्वे १२३/४ए", "मालिक रमेश", "गाँव रामपुर"],
+                "en": ["Survey No: 123/4A", "Owner: Test Owner 1", "Village Test Village", "Area 2.5 Acre", "Khata 45", "Handwritten text"],
+                "kn": ["ಸರ್ವೆ ೧೨೩/೪ಎ", "ಮಾಲೀಕ ಪರೀಕ್ಷಾ", "ಗ್ರಾಮ ಪರೀಕ್ಷಾ"],
+                "hi": ["सर्वे १२३/४ए", "मालिक परीक्षा", "गाँव परीक्षा"],
             }
             choices = snippets.get(language, snippets["en"])
             text = choices[hsh % len(choices)]

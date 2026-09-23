@@ -49,9 +49,9 @@ class FallbackOcrAdapter(OcrAdapter):
 
             # Generate synthetic text based on position + language hint
             # For demo, produce realistic land-record snippets
-            snippets_en = ["Survey No:", "123/4A", "Owner:", "Ramesh Kumar", "Village:", "Rampur", "Area:", "2.5 Acre", "Khata No:", "45"]
-            snippets_kn = ["ಸರ್ವೆ ನಂ:", "೧೨೩/೪ಎ", "ಮಾಲೀಕ:", "ರಮೇಶ್ ಕುಮಾರ್", "ಗ್ರಾಮ:", "ರಾಂಪುರ"]
-            snippets_hi = ["सर्वे नंबर:", "१२३/४ए", "मालिक:", "रमेश कुमार", "गाँव:", "रामपुर"]
+            snippets_en = ["Survey No:", "123/4A", "Owner:", "Test Owner 1", "Village:", "Test Village", "Area:", "2.5 Acre", "Khata No:", "45"]
+            snippets_kn = ["ಸರ್ವೆ ನಂ:", "೧೨೩/೪ಎ", "ಮಾಲೀಕ:", "ಪರೀಕ್ಷಾ ಮಾಲೀಕ", "ಗ್ರಾಮ:", "ಪರೀಕ್ಷಾ ಗ್ರಾಮ"]
+            snippets_hi = ["सर्वे नंबर:", "१२३/४ए", "मालिक:", "परीक्षा मालिक", "गाँव:", "परीक्षा ग्राम"]
 
             if language == "kn":
                 snippets = snippets_kn

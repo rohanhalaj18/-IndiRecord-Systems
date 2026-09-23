@@ -266,10 +266,13 @@ export default function DocumentDetailPage() {
               </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs font-medium text-slate-500">Pipeline</p>
+              <p className="text-xs font-medium text-slate-500">Adaptive Pipeline</p>
               <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                PDF → images (200 DPI) → orientation → deskew → denoise (h=10) → CLAHE → adaptive binarize
+                ANALYSIS → VARIANTS (original/grayscale/contrast/light_denoise/threshold) → SCORING → BEST (preserves handwriting, no forced binarize)
               </p>
+              <Link href={`/documents/${id}/debug`} className="mt-2 inline-block text-xs font-medium text-violet-700 underline">
+                Debug variants →
+              </Link>
             </div>
           </div>
 
@@ -435,7 +438,7 @@ export default function DocumentDetailPage() {
                     <p className="mt-1 text-xs text-slate-400">Rendered from upload at 200 DPI, no transforms</p>
                   </div>
                   <div>
-                    <p className="mb-2 text-xs font-medium text-slate-500">Processed (deskew → denoise → CLAHE → binarize)</p>
+                    <p className="mb-2 text-xs font-medium text-slate-500">Processed — best variant ({preprocessResult?.pages?.find((p) => p.page === currentPage)?.selected_variant || "contrast"})</p>
                     <div className="overflow-hidden rounded-lg border border-emerald-200 bg-white p-2">
                       <img
                         src={`${processedUrl}?t=${Date.now()}`}
@@ -443,7 +446,7 @@ export default function DocumentDetailPage() {
                         className="max-h-[600px] w-full object-contain"
                       />
                     </div>
-                    <p className="mt-1 text-xs text-slate-400">Grayscale binary, ready for OCR (Stage 3)</p>
+                    <p className="mt-1 text-xs text-slate-400">Adaptive best (scored) — never worse than original. <Link href={`/documents/${id}/debug`} className="font-medium text-emerald-700 underline">Debug: view all 5 variants →</Link></p>
                   </div>
                 </div>
 
