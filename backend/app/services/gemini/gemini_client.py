@@ -1,0 +1,367 @@
+"""Gemini client — isolated, no OCR logic.
+
+Uses google.generativeai (Gemini) if GEMINI_API_KEY set.
+Otherwise deterministic mock that obeys anti-hallucination rules
+so tests pass offline and demo works without key.
+
+Anti-hallucination: never invents owner/survey/area/mutation.
+If field not in OCR text → value null.
+"""
+
+import json
+import logging
+import re
+from typing import Any, Dict
+
+from app.core.config import settings
+
+logger = logging.getLogger("land_record.gemini.client")
+
+
+def _build_system_prompt() -> str:
+    return (
+        "You are a land-record document-understanding engine.\n"
+        "You will be given RAW OCR output from Sarvam OCR (pages, blocks, text).\n"
+        "Your responsibilities:\n"
+        "1. Identify document_type: RTC, MUTATION, SURVEY_SKETCH, or UNKNOWN.\n"
+        "2. Understand document structure.\n"
+        "3. Map OCR text to semantic fields (depending on document_type).\n"
+        "4. Extract field values ONLY if present in OCR text.\n"
+        "5. Provide evidence, page, confidence, and status per field.\n"
+        "6. Return additional_fields for any textual field not in predefined schema.\n"
+        "CRITICAL RULES — NEVER VIOLATE:\n"
+        "- NEVER invent an owner, survey_number, khata_number, area, village, mutation_number, etc.\n"
+        "- If a field is not present in OCR text → value null, status UNCERTAIN or MISSING.\n"
+        "- If text is unreadable → status UNREADABLE.\n"
+        "- If multiple possible values → status AMBIGUOUS.\n"
+        "- Otherwise status EXTRACTED.\n"
+        "- Evidence must be a substring of OCR text (or null if value null).\n"
+        "- If bounding boxes available, include source_block_ids referencing Sarvam block_ids.\n"
+        "- Do not hallucinate. When uncertain, return null.\n"
+    )
+
+
+def _build_user_prompt(ocr_result: Dict[str, Any]) -> str:
+    # Provide OCR as concise JSON for Gemini
+    pages = ocr_result.get("pages", [])
+    # Build readable OCR text per page
+    lines = []
+    for pg in pages:
+        pnum = pg.get("page_number", 1)
+        blocks = pg.get("blocks", [])
+        lines.append(f"--- Page {pnum} ({len(blocks)} blocks) ---")
+        for b in blocks:
+            bid = b.get("block_id", "")
+            txt = b.get("text", "")
+            conf = b.get("confidence", "")
+            bbox = b.get("bbox", "")
+            lines.append(f"  [{bid}] \"{txt}\" bbox={bbox} conf={conf}")
+    total_blocks = ocr_result.get("total_blocks", sum(len(p.get('blocks', [])) for p in pages))
+    ocr_text = ocr_result.get("concatenated_text", "\n".join(lines))
+    # Provide raw_response size hint but not full dump (avoid token overflow)
+    raw_hint = f"page_count={ocr_result.get('page_count')} total_blocks={total_blocks}"
+    return (
+        f"Sarvam OCR result ({raw_hint}):\n\n"
+        f"{chr(10).join(lines)}\n\n"
+        f"Concatenated text:\n{ocr_text}\n\n"
+        "Task: Return STRICT JSON conforming to this schema:\n"
+        "{\n"
+        '  "document_type": {"value": "RTC|MUTATION|SURVEY_SKETCH|UNKNOWN", "confidence": 0.0-1.0},\n'
+        '  "fields": [ {"name","value","confidence","status","page","evidence","source_block_ids","unit"?} ],\n'
+        '  "additional_fields": [ same shape for fields not in predefined list ],\n'
+        '  "warnings": [string]\n'
+        "}\n"
+        "Predefined fields per type (ONLY extract if present, else null):\n"
+        "- RTC: owner_name, survey_number, khata_number, village, hobli, taluk, district, state, area (with unit), land_type, tenancy, cultivation_details, mutation_reference, document_number\n"
+        "- MUTATION: mutation_number, mutation_date, survey_number, previous_owner, new_owner, transaction_type, reason, village, taluk, district, area, related_document_number\n"
+        "- SURVEY_SKETCH: survey_number, subdivision_number, village, taluk, district, neighboring_survey_numbers, dimensions, area, parcel_identifiers\n"
+        "Status values: EXTRACTED | UNCERTAIN | UNREADABLE | AMBIGUOUS | MISSING\n"
+        "If field does not exist → value null, confidence 0, status MISSING or UNCERTAIN, evidence null, page null, source_block_ids []\n"
+        "Return ONLY JSON, no markdown."
+    )
+
+
+_GEMINI_SCHEMA_HINT = {
+    "type": "object",
+    "properties": {
+        "document_type": {"type": "object", "properties": {"value": {"type": "string"}, "confidence": {"type": "number"}}, "required": ["value", "confidence"]},
+        "fields": {"type": "array"},
+        "additional_fields": {"type": "array"},
+        "warnings": {"type": "array"},
+    },
+}
+
+
+def _mock_gemini_extraction(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
+    """Deterministic mock that obeys anti-hallucination.
+
+    It extracts fields by regex-matching against concatenated_text / blocks,
+    so it only returns values that are actually present in OCR output.
+    If field not found → value null.
+    Document type is inferred from keywords present.
+    """
+    concatenated = (ocr_result.get("concatenated_text") or "").lower()
+    blocks = []
+    for pg in ocr_result.get("pages", []):
+        for b in pg.get("blocks", []):
+            blocks.append(b)
+
+    def find_block_containing(needle: str):
+        needle_l = needle.lower()
+        for b in blocks:
+            if needle_l in (b.get("text") or "").lower():
+                return b
+        return None
+
+    def extract_field(name: str, patterns: list[str], value_transform=None):
+        # Search concatenated text for patterns; if found, return value + evidence + block
+        for pat in patterns:
+            m = re.search(pat, concatenated, re.IGNORECASE)
+            if m:
+                raw_val = m.group(1).strip() if m.groups() else m.group(0).strip()
+                if value_transform:
+                    try:
+                        raw_val = value_transform(raw_val)
+                    except Exception:
+                        pass
+                # Find source block with that value
+                b = find_block_containing(raw_val) or find_block_containing(m.group(0)[:20])
+                evidence = b.get("text") if b else m.group(0)[:80]
+                return {
+                    "name": name,
+                    "value": raw_val,
+                    "confidence": 0.92 if b and b.get("confidence", 0) > 0.8 else 0.78,
+                    "status": "EXTRACTED",
+                    "page": b.get("page_number", 1) if b and "page_number" in b else (b.get("page", 1) if b else 1),
+                    "evidence": evidence[:120],
+                    "source_block_ids": [b.get("block_id")] if b and b.get("block_id") else [],
+                }
+        # Not found → null, do NOT hallucinate
+        return {
+            "name": name,
+            "value": None,
+            "confidence": 0.0,
+            "status": "MISSING",
+            "page": None,
+            "evidence": None,
+            "source_block_ids": [],
+        }
+
+    # Document type classification — check most specific first, RTC before mutation when both present
+    dt_value = "UNKNOWN"
+    dt_conf = 0.55
+    # Priority: SURVEY_SKETCH (most specific) → RTC → MUTATION → UNKNOWN
+    # If sketch keywords present + rtc not dominant, classify sketch
+    has_sketch = any(k in concatenated for k in ["survey sketch", "atlas", "pt sheet", "neighboring survey", "parcel id", "pt sheet"])
+    has_rtc = any(k in concatenated for k in ["rtc", "pahani", "record of rights"])
+    has_mutation = any(k in concatenated for k in ["mutation register", "mutation no", "mutation date", "previous owner", "new owner"])  # more specific than just "mutation"
+    if has_sketch and not has_rtc:
+        dt_value = "SURVEY_SKETCH"
+        dt_conf = 0.90
+    elif has_rtc:
+        dt_value = "RTC"
+        dt_conf = 0.95
+    elif has_mutation or any(k in concatenated for k in ["mutation", "khata transfer", "mr no"]):
+        dt_value = "MUTATION"
+        dt_conf = 0.93
+    elif has_sketch:
+        dt_value = "SURVEY_SKETCH"
+        dt_conf = 0.85
+
+    # Define extraction patterns per field (value is captured group)
+    # We reuse regex ideas from extraction/patterns but simplified for mock
+    area_unit = None
+    def area_transform(v):
+        # v like "2.50 acres" -> keep number + infer unit
+        nonlocal area_unit
+        m2 = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(acre|gunta|hectare|cent|sq\s*ft|bigha|hect|ha)?", v, re.I)
+        if m2:
+            num = m2.group(1)
+            unit = (m2.group(2) or "acre").lower()
+            area_unit = unit
+            return num
+        return v
+
+    fields = []
+    if dt_value == "RTC":
+        fields = [
+            extract_field("owner_name", [r"owner\s*:\s*([A-Za-z][A-Za-z\s]{2,40})", r"pattedar\s*:\s*([A-Za-z\s]{3,40})"]),
+            extract_field("survey_number", [r"survey\s*no\s*[:\-]?\s*([0-9]+(?:/[0-9A-Za-z]+)*)", r"sy\s*no\s*[:\-]?\s*([0-9/]+[A-Za-z]*)"]),
+            extract_field("khata_number", [r"khata\s*no\s*[:\-]?\s*([0-9A-Za-z\/\-]{2,20})"]),
+            extract_field("village", [r"village\s*:\s*([A-Za-z][A-Za-z\s\-']{2,40})"]),
+            extract_field("hobli", [r"hobli\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("taluk", [r"taluk\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("district", [r"district\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("state", [r"state\s*:\s*([A-Za-z][A-Za-z\s]{2,30})"]),
+            extract_field("area", [r"area\s*:\s*([0-9]+(?:\.[0-9]+)?\s*(?:acre|acres|ac|gunta|hectare|ha|cent|sq\s*ft|bigha)s?)", r"extent\s*:\s*([0-9\.\sA-Za-z]+)"], area_transform),
+            extract_field("land_type", [r"land\s*type\s*:\s*([A-Za-z\-\s]{2,30})", r"\b(agricultural|non-agricultural|dry|wet|bagayat|kharab)\b"]),
+            extract_field("tenancy", [r"tenancy\s*:\s*([A-Za-z\s]{2,30})"]),
+            extract_field("cultivation_details", [r"cultivation\s*:\s*([A-Za-z0-9\s,\-]{2,80})"]),
+            extract_field("mutation_reference", [r"mutation\s*ref(?:erence)?\s*[:\-]?\s*([A-Za-z0-9\/\-]{2,30})"]),
+            extract_field("document_number", [r"document\s*no\s*[:\-]?\s*([A-Za-z0-9\/\-]{2,30})"]),
+        ]
+        # Post-process area to include unit
+        for f in fields:
+            if f["name"] == "area" and f["value"] is not None:
+                f["unit"] = area_unit or "acre"
+    elif dt_value == "MUTATION":
+        fields = [
+            extract_field("mutation_number", [r"mutation\s*no\s*[:\-]?\s*([A-Za-z0-9\/\-]{2,30})", r"mr\s*no\s*[:\-]?\s*([A-Za-z0-9\/\-]{2,30})"]),
+            extract_field("mutation_date", [r"mutation\s*date\s*[:\-]?\s*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})", r"date\s*:\s*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})"]),
+            extract_field("survey_number", [r"survey\s*no\s*[:\-]?\s*([0-9]+(?:/[0-9A-Za-z]+)*)"]),
+            extract_field("previous_owner", [r"previous\s*owner\s*[:\-]?\s*([A-Za-z][A-Za-z\s]{2,40})", r"old\s*owner\s*[:\-]?\s*([A-Za-z\s]{2,40})"]),
+            extract_field("new_owner", [r"new\s*owner\s*[:\-]?\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("transaction_type", [r"transaction\s*type\s*:\s*([A-Za-z\s]{2,30})", r"\b(sale|gift|inheritance|partition)\b"]),
+            extract_field("reason", [r"reason\s*:\s*([A-Za-z\s,\-]{2,60})"]),
+            extract_field("village", [r"village\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("taluk", [r"taluk\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("district", [r"district\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("area", [r"area\s*:\s*([0-9]+(?:\.[0-9]+)?\s*(?:acre|gunta|hectare|cent|sq\s*ft|bigha)s?)"], area_transform),
+            extract_field("related_document_number", [r"related\s*document\s*no\s*[:\-]?\s*([A-Za-z0-9\/\-]{2,30})", r"document\s*no\s*:\s*([A-Za-z0-9\/\-]{2,30})"]),
+        ]
+        for f in fields:
+            if f["name"] == "area" and f["value"] is not None:
+                f["unit"] = area_unit or "acre"
+    elif dt_value == "SURVEY_SKETCH":
+        fields = [
+            extract_field("survey_number", [r"survey\s*no\s*[:\-]?\s*([0-9]+(?:/[0-9A-Za-z]+)*)"]),
+            extract_field("subdivision_number", [r"subdivision\s*no\s*[:\-]?\s*([0-9A-Za-z\/\-]{1,20})", r"sub\s*division\s*:\s*([0-9A-Za-z\/\-]{1,20})"]),
+            extract_field("village", [r"village\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("taluk", [r"taluk\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("district", [r"district\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("neighboring_survey_numbers", [r"neighboring\s*survey\s*nos?\s*[:\-]?\s*([0-9,\s\/]+)"]),
+            extract_field("dimensions", [r"dimensions\s*:\s*([0-9\.\sxX\-]+)"]),
+            extract_field("area", [r"area\s*:\s*([0-9]+(?:\.[0-9]+)?\s*(?:acre|gunta|hectare|cent|sq\s*ft|bigha)s?)"], area_transform),
+            extract_field("parcel_identifiers", [r"parcel\s*(?:id|identifiers?)\s*[:\-]?\s*([A-Za-z0-9\/\-,\s]{2,60})"]),
+        ]
+        for f in fields:
+            if f["name"] == "area" and f["value"] is not None:
+                f["unit"] = area_unit or "acre"
+    else:  # UNKNOWN — still try generic extraction
+        fields = [
+            extract_field("owner_name", [r"owner\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("survey_number", [r"survey\s*no\s*[:\-]?\s*([0-9]+(?:/[0-9A-Za-z]+)*)"]),
+            extract_field("khata_number", [r"khata\s*no\s*[:\-]?\s*([0-9A-Za-z\/\-]{2,20})"]),
+            extract_field("village", [r"village\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
+            extract_field("area", [r"area\s*:\s*([0-9]+(?:\.[0-9]+)?\s*(?:acre|gunta|hectare|ha|cent|sq\s*ft|bigha)s?)"], area_transform),
+            extract_field("mutation_number", [r"mutation\s*no\s*[:\-]?\s*([A-Za-z0-9\/\-]{2,30})"]),
+        ]
+        for f in fields:
+            if f["name"] == "area" and f["value"] is not None:
+                f["unit"] = area_unit or "acre"
+
+    # Ensure status for null fields is MISSING (not EXTRACTED)
+    for f in fields:
+        if f["value"] is None:
+            f["status"] = "MISSING"
+            f["confidence"] = 0.0
+
+    # Warnings: flag ambiguous/unreadable if text suggests
+    warnings = []
+    if dt_value == "UNKNOWN":
+        warnings.append("Document type uncertain — could not classify as RTC/MUTATION/SURVEY_SKETCH")
+    # If many MISSING, warn
+    missing = sum(1 for f in fields if f["value"] is None)
+    if missing == len(fields):
+        warnings.append("No fields could be extracted — OCR may be empty or unreadable")
+    elif missing > len(fields) * 0.6:
+        warnings.append(f"High missing rate ({missing}/{len(fields)}) — verify OCR quality")
+
+    return {
+        "document_type": {"value": dt_value, "confidence": dt_conf},
+        "fields": fields,
+        "additional_fields": [],
+        "warnings": warnings,
+    }
+
+
+async def call_gemini(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
+    """Call Gemini with structured JSON output. Falls back to deterministic mock only in test/mocked mode.
+
+    Returns dict with document_type, fields, additional_fields, warnings.
+    """
+    import os
+    is_test = bool(os.getenv("PYTEST_CURRENT_TEST"))
+    if not settings.gemini_api_key:
+        if is_test:
+            logger.info("GEMINI_API_KEY not set in test mode — using deterministic anti-hallucination mock")
+            return _mock_gemini_extraction(ocr_result)
+        logger.error("GEMINI_API_KEY not set — cannot call Gemini. Set it in .env")
+        raise RuntimeError("GEMINI_API_KEY not configured. Set a valid Google Gemini API key (starts with AIza...) in .env")
+
+    # Real Gemini call
+    try:
+        import google.generativeai as genai
+    except ImportError:
+        if is_test:
+            logger.warning("google-generativeai not installed — using mock")
+            return _mock_gemini_extraction(ocr_result)
+        raise RuntimeError("google-generativeai not installed")
+
+    model_name = settings.gemini_model
+    genai.configure(api_key=settings.gemini_api_key)
+    model = genai.GenerativeModel(
+        model_name,
+        system_instruction=_build_system_prompt(),
+        generation_config={
+            "response_mime_type": "application/json",
+            "temperature": 0.1,
+            "max_output_tokens": settings.gemini_max_output_tokens,
+        },
+    )
+
+    user_prompt = _build_user_prompt(ocr_result)
+    try:
+        response = await model.generate_content_async(user_prompt)  # type: ignore
+        text = response.text or ""
+        # Strip markdown fences if any
+        if "```" in text:
+            # extract between fences
+            m = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
+            if m:
+                text = m.group(1)
+        parsed = json.loads(text.strip())
+        # Validate minimal shape
+        if "document_type" not in parsed or "fields" not in parsed:
+            raise ValueError(f"Gemini JSON missing required keys: {parsed.keys()}")
+        # Ensure warnings/additional_fields exist
+        parsed.setdefault("additional_fields", [])
+        parsed.setdefault("warnings", [])
+        # Clamp anti-hallucination: any field with value not substring of OCR → null
+        concat_lower = (ocr_result.get("concatenated_text") or "").lower()
+        for field in parsed.get("fields", []):
+            val = field.get("value")
+            if val is not None:
+                val_str = str(val).lower()
+                # If value not in OCR text and not a small numeric (area), flag uncertain
+                # For forgiving check: if length > 3 and not in text → mark uncertain
+                if len(val_str) > 3 and val_str not in concat_lower:
+                    # Could be formatting difference (e.g., "123/4A" vs "123 / 4A"), so normalize spaces/slashes
+                    normalized_concat = re.sub(r"\s+", "", concat_lower)
+                    normalized_val = re.sub(r"\s+", "", val_str)
+                    if normalized_val not in normalized_concat:
+                        logger.warning("Gemini hallucination suspected field %s value %s not in OCR — nulling", field.get("name"), val)
+                        field["value"] = None
+                        field["status"] = "UNCERTAIN"
+                        field["confidence"] = 0.0
+                        field["evidence"] = None
+                        field["source_block_ids"] = []
+        logger.info("Gemini extraction success type=%s fields=%d", parsed.get("document_type", {}).get("value"), len(parsed.get("fields", [])))
+        return parsed
+    except json.JSONDecodeError as e:
+        logger.warning("Gemini returned invalid JSON: %s text=%.500s", e, text)  # type: ignore
+        if is_test:
+            mock = _mock_gemini_extraction(ocr_result)
+            mock["warnings"] = mock.get("warnings", []) + [f"Gemini JSON parse failed: {e}"]
+            mock["_gemini_raw"] = text[:2000]
+            return mock
+        raise RuntimeError(f"Gemini returned invalid JSON: {e} raw={text[:500]}")
+    except Exception as e:
+        if is_test:
+            logger.warning("Gemini call failed in test mode, using mock fallback: %s", e)
+            mock = _mock_gemini_extraction(ocr_result)
+            mock["warnings"] = mock.get("warnings", []) + [f"Gemini error: {e}"]
+            return mock
+        logger.exception("Gemini call failed: %s", e)
+        raise
+

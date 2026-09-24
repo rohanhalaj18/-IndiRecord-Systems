@@ -135,102 +135,6 @@ export async function getTriage(id: string): Promise<TriageResponse> {
   return res.json();
 }
 
-export type FusionBox = {
-  text: string;
-  confidence: number;
-  agreement: number;
-  engines: string[];
-  status: string;
-  bbox: number[];
-  page: number;
-  language: string;
-  raw_texts: Record<string, string>;
-  raw_confidences: Record<string, number>;
-  disagreement: boolean;
-};
-
-export type FusionPage = {
-  page: number;
-  fused_text: string;
-  boxes: FusionBox[];
-  confidence: number;
-  status: string;
-};
-
-export type FusionResponse = {
-  document_id: string;
-  pages: number;
-  language: string;
-  raw_results: Record<string, any[]>;
-  fused: FusionPage[];
-  overall_confidence: number;
-  overall_status: string;
-  elapsed_seconds?: number;
-};
-
-export async function fuseOcr(id: string, force = false, language?: string): Promise<FusionResponse> {
-  const params = new URLSearchParams();
-  if (force) params.set("force", "true");
-  if (language) params.set("language", language);
-  const url = `${API_BASE}/api/documents/${id}/ocr/fuse${params.toString() ? `?${params.toString()}` : ""}`;
-  const res = await fetch(url, { method: "POST" });
-  if (!res.ok) {
-    const text = await res.text();
-    try {
-      const err = JSON.parse(text);
-      throw new Error(err.detail || `Fusion failed: ${res.status}`);
-    } catch {
-      throw new Error(`Fusion failed: ${res.status} ${text}`);
-    }
-  }
-  return res.json();
-}
-
-export async function getFusion(id: string): Promise<FusionResponse> {
-  const res = await fetch(`${API_BASE}/api/documents/${id}/ocr/fuse`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Fusion not found: ${res.status}`);
-  return res.json();
-}
-
-export type FieldResult = {
-  value: any;
-  confidence: number;
-  source: string;
-  method: string;
-  unit?: string | null;
-};
-
-export type ExtractionResponse = {
-  document_id: string;
-  fields: Record<string, FieldResult>;
-  overall_confidence: number;
-  ocr_text: string;
-  ocr_source: string;
-  language: string;
-  elapsed_seconds: number;
-};
-
-export async function extractFields(id: string, force = false): Promise<ExtractionResponse> {
-  const url = `${API_BASE}/api/documents/${id}/extract${force ? "?force=true" : ""}`;
-  const res = await fetch(url, { method: "POST" });
-  if (!res.ok) {
-    const text = await res.text();
-    try {
-      const err = JSON.parse(text);
-      throw new Error(err.detail || `Extract failed: ${res.status}`);
-    } catch {
-      throw new Error(`Extract failed: ${res.status} ${text}`);
-    }
-  }
-  return res.json();
-}
-
-export async function getExtraction(id: string): Promise<ExtractionResponse> {
-  const res = await fetch(`${API_BASE}/api/documents/${id}/extract`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Extraction not found: ${res.status}`);
-  return res.json();
-}
-
 export type OcrBox = {
   text: string;
   confidence: number;
@@ -262,10 +166,45 @@ export type OcrResponse = {
   fallback_used: boolean;
 };
 
-export async function runOcr(id: string, force = false, language?: string): Promise<OcrResponse> {
+// --- Sarvam OCR (sole provider, stage spec) ---
+export type SarvamBlock = {
+  block_id: string;
+  text: string;
+  bbox: [number, number, number, number];
+  confidence: number;
+  language?: string | null;
+  script?: string | null;
+};
+export type SarvamPage = {
+  page_number: number;
+  blocks: SarvamBlock[];
+  block_count: number;
+  page_confidence: number;
+};
+export type SarvamOcrResponse = {
+  document_id: string;
+  provider: string;
+  raw_response: Record<string, any>;
+  pages: SarvamPage[];
+  concatenated_text: string;
+  all_boxes: Array<{
+    block_id: string;
+    text: string;
+    bbox: [number, number, number, number];
+    confidence: number;
+    page: number;
+    engine?: string;
+    language?: string | null;
+  }>;
+  page_count: number;
+  total_blocks: number;
+  elapsed_seconds: number;
+  timestamp: string;
+};
+
+export async function runOcr(id: string, force = false): Promise<SarvamOcrResponse> {
   const params = new URLSearchParams();
   if (force) params.set("force", "true");
-  if (language) params.set("language", language);
   const url = `${API_BASE}/api/documents/${id}/ocr${params.toString() ? `?${params.toString()}` : ""}`;
   const res = await fetch(url, { method: "POST" });
   if (!res.ok) {
@@ -280,10 +219,117 @@ export async function runOcr(id: string, force = false, language?: string): Prom
   return res.json();
 }
 
-export async function getOcr(id: string): Promise<OcrResponse> {
+export async function getOcr(id: string): Promise<SarvamOcrResponse> {
   const res = await fetch(`${API_BASE}/api/documents/${id}/ocr`, { cache: "no-store" });
   if (!res.ok) throw new Error(`OCR not found: ${res.status}`);
   return res.json();
+}
+
+export async function getOcrRaw(id: string): Promise<Record<string, any>> {
+  const res = await fetch(`${API_BASE}/api/documents/${id}/ocr/raw`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Raw OCR not found: ${res.status}`);
+  return res.json();
+}
+
+// --- Gemini Extraction (stage spec) ---
+export type GeminiField = {
+  name: string;
+  value: any;
+  confidence: number;
+  status: "EXTRACTED" | "UNCERTAIN" | "UNREADABLE" | "AMBIGUOUS" | "MISSING";
+  page: number | null;
+  evidence: string | null;
+  source_block_ids: string[];
+  unit?: string | null;
+};
+export type GeminiExtractionResponse = {
+  document_id: string;
+  document_type: { value: "RTC" | "MUTATION" | "SURVEY_SKETCH" | "UNKNOWN"; confidence: number };
+  fields: GeminiField[];
+  additional_fields: GeminiField[];
+  warnings: string[];
+  confidence: { ocr_confidence: number; gemini_confidence: number; system_confidence: number; weights: { ocr: number; gemini: number }; label: string; note: string };
+  system_confidence: number;
+  ocr_confidence: number;
+  gemini_confidence: number;
+  providers: { ocr: string; extraction: string; gemini_model: string };
+  elapsed_seconds: number;
+  gemini_elapsed_seconds?: number;
+  timestamp: string;
+  raw_gemini?: Record<string, any> | null;
+};
+
+export type FieldResult = {
+  value: any;
+  confidence: number;
+  source: string;
+  method: string;
+  unit?: string | null;
+};
+// Keep legacy type for compat (now superseded by GeminiField)
+export type ExtractionResponse = GeminiExtractionResponse;
+
+export async function extractFields(id: string, force = false): Promise<GeminiExtractionResponse> {
+  const url = `${API_BASE}/api/documents/${id}/extract${force ? "?force=true" : ""}`;
+  const res = await fetch(url, { method: "POST" });
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || `Extract failed: ${res.status}`);
+    } catch {
+      throw new Error(`Extract failed: ${res.status} ${text}`);
+    }
+  }
+  return res.json();
+}
+
+export async function getExtraction(id: string): Promise<GeminiExtractionResponse> {
+  let res = await fetch(`${API_BASE}/api/documents/${id}/extraction`, { cache: "no-store" });
+  if (!res.ok) {
+    // fallback to /extract alias
+    res = await fetch(`${API_BASE}/api/documents/${id}/extract`, { cache: "no-store" });
+  }
+  if (!res.ok) throw new Error(`Extraction not found: ${res.status}`);
+  return res.json();
+}
+
+// Keep fusion types for legacy display (deprecated)
+export type FusionBox = {
+  text: string;
+  confidence: number;
+  agreement: number;
+  engines: string[];
+  status: string;
+  bbox: number[];
+  page: number;
+  language: string;
+  raw_texts: Record<string, string>;
+  raw_confidences: Record<string, number>;
+  disagreement: boolean;
+};
+export type FusionPage = {
+  page: number;
+  fused_text: string;
+  boxes: FusionBox[];
+  confidence: number;
+  status: string;
+};
+export type FusionResponse = {
+  document_id: string;
+  pages: number;
+  language: string;
+  raw_results: Record<string, any[]>;
+  fused: FusionPage[];
+  overall_confidence: number;
+  overall_status: string;
+  elapsed_seconds?: number;
+};
+export async function fuseOcr(id: string, force = false, language?: string): Promise<FusionResponse> {
+  throw new Error("Fusion deprecated — use Sarvam OCR + Gemini extraction");
+}
+export async function getFusion(id: string): Promise<FusionResponse> {
+  throw new Error("Fusion deprecated — use Sarvam OCR + Gemini extraction");
 }
 
 // Upload with progress callback using XHR
