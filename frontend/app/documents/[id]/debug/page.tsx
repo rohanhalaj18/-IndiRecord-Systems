@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Header } from "@/components/layout/Header";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { AppShell } from "@/components/layout/AppShell";
 import { getDocument, getProcessedImageUrl } from "@/services/api";
 import type { Document } from "@/types";
 
@@ -89,26 +88,16 @@ export default function DebugPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen">
-        <Sidebar />
-        <div className="flex flex-1 flex-col">
-          <Header />
-          <main className="flex-1 p-8">
+      <AppShell mainClassName="flex-1 p-8">
             <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" />
             <p className="mt-3 text-center text-sm text-slate-500">Loading debug…</p>
-          </main>
-        </div>
-      </div>
+      </AppShell>
     );
   }
 
   if (error || !debug) {
     return (
-      <div className="flex min-h-screen">
-        <Sidebar />
-        <div className="flex flex-1 flex-col">
-          <Header />
-          <main className="flex-1 p-8">
+      <AppShell mainClassName="flex-1 p-8">
             <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error || "No debug"}</div>
             <button onClick={fetchAll} className="mt-3 rounded-lg bg-slate-900 px-4 py-2 text-sm text-white">
               Retry
@@ -116,20 +105,14 @@ export default function DebugPage() {
             <Link href={`/documents/${id}`} className="ml-2 text-sm text-slate-600 hover:text-slate-900">
               ← Back to document
             </Link>
-          </main>
-        </div>
-      </div>
+      </AppShell>
     );
   }
 
   const page = debug.pages.find((p) => p.page === selectedPage) || debug.pages[0];
 
   return (
-    <div className="flex min-h-screen">
-      <Sidebar active="Upload" />
-      <div className="flex flex-1 flex-col">
-        <Header />
-        <main className="flex-1 p-6 lg:p-8">
+    <AppShell active="Upload" mainClassName="flex-1 p-6 lg:p-8">
           <div className="mb-6">
             <Link href={`/documents/${id}`} className="text-xs text-slate-500 hover:text-slate-700">
               ← Back to document
@@ -260,8 +243,6 @@ export default function DebugPage() {
           <p className="mt-4 text-center text-xs text-slate-400">
             Adaptive: never destroys information to look cleaner. Best selected via OCR-suitability (contrast, sharpness, CC, OCR sample). Original always available.
           </p>
-        </main>
-      </div>
-    </div>
+    </AppShell>
   );
 }

@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Question } from "@phosphor-icons/react";
-import { Header } from "@/components/layout/Header";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { AppShell } from "@/components/layout/AppShell";
 import { UploadDropzone } from "@/components/documents/UploadDropzone";
 import { BeforeUploadingCard } from "@/components/documents/BeforeUploadingCard";
 import { DocumentList } from "@/components/documents/DocumentList";
@@ -74,11 +73,7 @@ export default function DocumentsPage() {
   }, [documents, query]);
 
   return (
-    <div className="flex min-h-screen bg-[#f2f5f9]">
-      <Sidebar active="Upload" />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Header searchValue={query} onSearchChange={setQuery} />
-        <main className="flex-1 p-6">
+    <AppShell active="Upload" searchValue={query} onSearchChange={setQuery} mainClassName="flex-1 p-6">
           {/* Title row */}
           <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -130,8 +125,6 @@ export default function DocumentsPage() {
               deletingId={deletingId}
             />
           </div>
-        </main>
-      </div>
-    </div>
+    </AppShell>
   );
 }

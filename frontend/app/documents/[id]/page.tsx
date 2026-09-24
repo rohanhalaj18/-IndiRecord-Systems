@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Header } from "@/components/layout/Header";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { AppShell } from "@/components/layout/AppShell";
 import {
   getDocument,
   preprocessDocument,
@@ -130,12 +129,12 @@ export default function DocumentDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen"><Sidebar /><div className="flex flex-1 flex-col"><Header /><main className="flex-1 p-8"><div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" /><p className="mt-3 text-center text-sm text-slate-500">Loading document…</p></main></div></div>
+      <AppShell mainClassName="flex-1 p-8"><div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" /><p className="mt-3 text-center text-sm text-slate-500">Loading document…</p></AppShell>
     );
   }
   if (error || !doc) {
     return (
-      <div className="flex min-h-screen"><Sidebar /><div className="flex flex-1 flex-col"><Header /><main className="flex-1 p-8"><div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error || "Not found"}</div><Link href="/documents" className="mt-4 inline-block text-sm text-slate-600 hover:text-slate-900">← Back to documents</Link></main></div></div>
+      <AppShell mainClassName="flex-1 p-8"><div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error || "Not found"}</div><Link href="/documents" className="mt-4 inline-block text-sm text-slate-600 hover:text-slate-900">← Back to documents</Link></AppShell>
     );
   }
 
@@ -145,11 +144,7 @@ export default function DocumentDetailPage() {
   const hasPreprocessed = !!preprocessResult || (imagesInfo && imagesInfo.processed_images.length > 0);
 
   return (
-    <div className="flex min-h-screen">
-      <Sidebar active="Upload" />
-      <div className="flex flex-1 flex-col">
-        <Header />
-        <main className="flex-1 p-6 lg:p-8">
+    <AppShell active="Upload" mainClassName="flex-1 p-6 lg:p-8">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div>
               <Link href="/documents" className="text-xs text-slate-500 hover:text-slate-700">← Back to documents</Link>
@@ -263,8 +258,6 @@ export default function DocumentDetailPage() {
               </div>
             </>
           )}
-        </main>
-      </div>
-    </div>
+    </AppShell>
   );
 }
