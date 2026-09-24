@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", "../.env", "../../.env"),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
@@ -89,8 +89,8 @@ class Settings(BaseSettings):
     preprocess_contrast_threshold: float = Field(default=40, alias="PREPROCESS_CONTRAST_THRESHOLD")
     preprocess_background_var_threshold: float = Field(default=12, alias="PREPROCESS_BG_VAR_THRESHOLD")
 
-    # OCR (Stage 4)
-    ocr_engine: str = Field(default="paddleocr", alias="OCR_ENGINE")
+    # OCR — SARVAM only (stage spec: OCR = Sarvam, extraction = Gemini)
+    ocr_engine: str = Field(default="sarvam", alias="OCR_ENGINE")
     ocr_fallback_enabled: bool = Field(default=True, alias="OCR_FALLBACK_ENABLED")
     ocr_confidence_threshold: float = Field(default=0.5, alias="OCR_CONFIDENCE_THRESHOLD")
     ocr_max_pages: int = Field(default=5, alias="OCR_MAX_PAGES")
@@ -99,7 +99,22 @@ class Settings(BaseSettings):
         default="en:en,hi:hi,kn:kn,ta:ta,te:te,gu:gu,bn:bn,ml:ml,mr:mr,pa:pa",
         alias="OCR_PADDLE_LANG_MAP",
     )
-    # Handwriting OCR - TrOCR (Stage 5)
+    # Sarvam OCR - Document AI (correct endpoint per docs.sarvam.ai)
+    sarvam_api_key: str | None = Field(default=None, alias="SARVAM_API_KEY")
+    sarvam_api_url: str = Field(default="https://api.sarvam.ai/doc-ai/v1/job/digitise", alias="SARVAM_API_URL")
+    sarvam_status_url: str = Field(default="https://api.sarvam.ai/doc-ai/v1/job", alias="SARVAM_STATUS_URL")
+    sarvam_timeout_seconds: int = Field(default=60, alias="SARVAM_TIMEOUT_SECONDS")
+    sarvam_model: str | None = Field(default=None, alias="SARVAM_MODEL")
+    sarvam_use_mock: bool = Field(default=False, alias="SARVAM_USE_MOCK")  # only true for tests/offline
+    # Gemini extraction
+    gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
+    gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
+    gemini_timeout_seconds: int = Field(default=90, alias="GEMINI_TIMEOUT_SECONDS")
+    gemini_max_output_tokens: int = Field(default=4096, alias="GEMINI_MAX_OUTPUT_TOKENS")
+    # Confidence weights
+    extraction_ocr_weight: float = Field(default=0.4, alias="EXTRACTION_OCR_WEIGHT")
+    extraction_gemini_weight: float = Field(default=0.6, alias="EXTRACTION_GEMINI_WEIGHT")
+    # Handwriting OCR - TrOCR (legacy, kept for compat but not used)
     trocr_model_name: str = Field(
         default="microsoft/trocr-base-handwritten", alias="TROCR_MODEL_NAME"
     )

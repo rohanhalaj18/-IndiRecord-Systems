@@ -57,11 +57,43 @@ def get_sync_db() -> SyncDatabase:
     return get_sync_client()[settings.mongodb_db]
 
 
+async def ensure_indexes() -> None:
+    """Ensure indexes for stage collections: documents, ocr_results, extracted_land_records, validation_results."""
+    try:
+        db = get_mongo_db()
+        # documents
+        try:
+            await db["documents"].create_index("id", unique=True)
+            await db["documents"].create_index("uploaded_at")
+        except Exception:
+            pass
+        # ocr_results — stage spec: separate collection
+        try:
+            await db["ocr_results"].create_index("document_id", unique=True)
+        except Exception:
+            pass
+        # extracted_land_records — stage spec
+        try:
+            await db["extracted_land_records"].create_index("document_id", unique=True)
+            await db["extracted_land_records"].create_index("document_type.value")
+        except Exception:
+            pass
+        # validation_results — placeholder for later stage
+        try:
+            await db["validation_results"].create_index("document_id")
+        except Exception:
+            pass
+    except Exception as e:
+        logger.debug("ensure_indexes failed: %s", e)
+
+
 async def ping_mongo() -> bool:
     """Lightweight health check. Returns True if MongoDB reachable."""
     try:
         client = get_mongo_client()
         await client.admin.command("ping")
+        # Ensure indexes on first successful connect
+        await ensure_indexes()
         return True
     except Exception as e:
         logger.warning("mongo ping failed: %s", e)

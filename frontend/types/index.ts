@@ -147,3 +147,70 @@ export type ExtractionResponse = {
   language: string;
   elapsed_seconds: number;
 };
+
+// ---- Stage: Sarvam OCR + Gemini Extraction (spec) ----
+
+export type SarvamBlock = {
+  block_id: string;
+  text: string;
+  bbox: [number, number, number, number];
+  confidence: number;
+  language?: string | null;
+  script?: string | null;
+};
+
+export type SarvamPage = {
+  page_number: number;
+  blocks: SarvamBlock[];
+  block_count: number;
+  page_confidence: number;
+};
+
+export type SarvamOcrResponse = {
+  document_id: string;
+  provider: string;
+  raw_response: Record<string, any>;
+  pages: SarvamPage[];
+  concatenated_text: string;
+  all_boxes: Array<{
+    block_id: string;
+    text: string;
+    bbox: [number, number, number, number];
+    confidence: number;
+    page: number;
+    engine?: string;
+    language?: string | null;
+  }>;
+  page_count: number;
+  total_blocks: number;
+  elapsed_seconds: number;
+  timestamp: string;
+};
+
+export type GeminiField = {
+  name: string;
+  value: any;
+  confidence: number;
+  status: "EXTRACTED" | "UNCERTAIN" | "UNREADABLE" | "AMBIGUOUS" | "MISSING";
+  page: number | null;
+  evidence: string | null;
+  source_block_ids: string[];
+  unit?: string | null;
+};
+
+export type GeminiExtractionResponse = {
+  document_id: string;
+  document_type: { value: "RTC" | "MUTATION" | "SURVEY_SKETCH" | "UNKNOWN"; confidence: number };
+  fields: GeminiField[];
+  additional_fields: GeminiField[];
+  warnings: string[];
+  confidence: { ocr_confidence: number; gemini_confidence: number; system_confidence: number; weights: { ocr: number; gemini: number }; label: string; note: string };
+  system_confidence: number;
+  ocr_confidence: number;
+  gemini_confidence: number;
+  providers: { ocr: string; extraction: string; gemini_model: string };
+  elapsed_seconds: number;
+  gemini_elapsed_seconds?: number;
+  timestamp: string;
+  raw_gemini?: Record<string, any> | null;
+};

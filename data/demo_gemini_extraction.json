@@ -1,0 +1,218 @@
+{
+  "document_id": "demo-doc-001",
+  "document_type": {
+    "value": "SURVEY_SKETCH",
+    "confidence": 0.9
+  },
+  "fields": [
+    {
+      "name": "survey_number",
+      "value": null,
+      "confidence": 0.0,
+      "status": "MISSING",
+      "page": null,
+      "evidence": null,
+      "source_block_ids": []
+    },
+    {
+      "name": "subdivision_number",
+      "value": null,
+      "confidence": 0.0,
+      "status": "MISSING",
+      "page": null,
+      "evidence": null,
+      "source_block_ids": []
+    },
+    {
+      "name": "village",
+      "value": "rampur\ntaluk",
+      "confidence": 0.78,
+      "status": "EXTRACTED",
+      "page": 1,
+      "evidence": "village: rampur\ntaluk",
+      "source_block_ids": []
+    },
+    {
+      "name": "taluk",
+      "value": "test taluk\ndistrict",
+      "confidence": 0.78,
+      "status": "EXTRACTED",
+      "page": 1,
+      "evidence": "taluk: test taluk\ndistrict",
+      "source_block_ids": []
+    },
+    {
+      "name": "district",
+      "value": "mysuru\narea",
+      "confidence": 0.78,
+      "status": "EXTRACTED",
+      "page": 1,
+      "evidence": "district: mysuru\narea",
+      "source_block_ids": []
+    },
+    {
+      "name": "neighboring_survey_numbers",
+      "value": "122, 124",
+      "confidence": 0.92,
+      "status": "EXTRACTED",
+      "page": 1,
+      "evidence": "Neighboring Survey Nos: 122, 124",
+      "source_block_ids": [
+        "block_1_6"
+      ]
+    },
+    {
+      "name": "dimensions",
+      "value": "100x120",
+      "confidence": 0.92,
+      "status": "EXTRACTED",
+      "page": 1,
+      "evidence": "Dimensions: 100x120",
+      "source_block_ids": [
+        "block_1_7"
+      ]
+    },
+    {
+      "name": "area",
+      "value": "2.00",
+      "confidence": 0.92,
+      "status": "EXTRACTED",
+      "page": 1,
+      "evidence": "Area: 2.00 acres",
+      "source_block_ids": [
+        "block_1_4"
+      ],
+      "unit": "acre"
+    },
+    {
+      "name": "parcel_identifiers",
+      "value": "p-123\nneighboring survey nos",
+      "confidence": 0.78,
+      "status": "EXTRACTED",
+      "page": 1,
+      "evidence": "parcel id: p-123\nneighboring survey nos",
+      "source_block_ids": []
+    }
+  ],
+  "additional_fields": [],
+  "warnings": [],
+  "confidence": {
+    "ocr_confidence": 0.856,
+    "gemini_confidence": 0.84,
+    "system_confidence": 0.846,
+    "weights": {
+      "ocr": 0.4,
+      "gemini": 0.6
+    },
+    "label": "system_confidence",
+    "note": "Weighted OCR + Gemini, not calibrated"
+  },
+  "system_confidence": 0.846,
+  "ocr_confidence": 0.856,
+  "gemini_confidence": 0.84,
+  "providers": {
+    "ocr": "sarvam",
+    "extraction": "gemini",
+    "gemini_model": "gemini-2.0-flash"
+  },
+  "elapsed_seconds": 2.1,
+  "timestamp": "2026-09-23T17:51:34.966262+00:00",
+  "raw_gemini": {
+    "document_type": {
+      "value": "SURVEY_SKETCH",
+      "confidence": 0.9
+    },
+    "fields": [
+      {
+        "name": "survey_number",
+        "value": null,
+        "confidence": 0.0,
+        "status": "MISSING",
+        "page": null,
+        "evidence": null,
+        "source_block_ids": []
+      },
+      {
+        "name": "subdivision_number",
+        "value": null,
+        "confidence": 0.0,
+        "status": "MISSING",
+        "page": null,
+        "evidence": null,
+        "source_block_ids": []
+      },
+      {
+        "name": "village",
+        "value": "rampur\ntaluk",
+        "confidence": 0.78,
+        "status": "EXTRACTED",
+        "page": 1,
+        "evidence": "village: rampur\ntaluk",
+        "source_block_ids": []
+      },
+      {
+        "name": "taluk",
+        "value": "test taluk\ndistrict",
+        "confidence": 0.78,
+        "status": "EXTRACTED",
+        "page": 1,
+        "evidence": "taluk: test taluk\ndistrict",
+        "source_block_ids": []
+      },
+      {
+        "name": "district",
+        "value": "mysuru\narea",
+        "confidence": 0.78,
+        "status": "EXTRACTED",
+        "page": 1,
+        "evidence": "district: mysuru\narea",
+        "source_block_ids": []
+      },
+      {
+        "name": "neighboring_survey_numbers",
+        "value": "122, 124",
+        "confidence": 0.92,
+        "status": "EXTRACTED",
+        "page": 1,
+        "evidence": "Neighboring Survey Nos: 122, 124",
+        "source_block_ids": [
+          "block_1_6"
+        ]
+      },
+      {
+        "name": "dimensions",
+        "value": "100x120",
+        "confidence": 0.92,
+        "status": "EXTRACTED",
+        "page": 1,
+        "evidence": "Dimensions: 100x120",
+        "source_block_ids": [
+          "block_1_7"
+        ]
+      },
+      {
+        "name": "area",
+        "value": "2.00",
+        "confidence": 0.92,
+        "status": "EXTRACTED",
+        "page": 1,
+        "evidence": "Area: 2.00 acres",
+        "source_block_ids": [
+          "block_1_4"
+        ],
+        "unit": "acre"
+      },
+      {
+        "name": "parcel_identifiers",
+        "value": "p-123\nneighboring survey nos",
+        "confidence": 0.78,
+        "status": "EXTRACTED",
+        "page": 1,
+        "evidence": "parcel id: p-123\nneighboring survey nos",
+        "source_block_ids": []
+      }
+    ],
+    "additional_fields": [],
+    "warnings": []
+  }
+}
