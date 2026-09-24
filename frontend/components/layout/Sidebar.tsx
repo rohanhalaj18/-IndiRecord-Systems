@@ -2,72 +2,94 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  Bank,
+  ClipboardText,
+  FileText,
+  House,
+  ListChecks,
+  ShieldCheck,
+  UploadSimple,
+} from "@phosphor-icons/react";
 
 const nav = [
-  { label: "Dashboard", href: "/", hint: "Stage 0" },
-  { label: "Upload", href: "/documents", hint: "Stage 1 ✓" },
-  { label: "Preprocess", href: "#", hint: "Stage 2 ✓" },
-  { label: "Triage", href: "#", hint: "Stage 3 ✓" },
-  { label: "OCR", href: "#", hint: "Stage 4 ✓" },
-  { label: "Handwriting", href: "/handwriting", hint: "Stage 5 ✓" },
+  { label: "Dashboard", href: "/", icon: House, stage: null as string | null },
+  { label: "Upload", href: "/documents", icon: UploadSimple, stage: null },
+  { label: "OCR Pipeline", href: "#", icon: FileText, stage: "Stage 2" },
+  { label: "Extraction", href: "#", icon: ListChecks, stage: "Stage 3" },
+  { label: "Validation", href: "#", icon: ShieldCheck, stage: "Stage 4" },
+  { label: "Review Queue", href: "#", icon: ClipboardText, stage: "Stage 5" },
 ];
 
 export function Sidebar({ active }: { active?: string }) {
   const pathname = usePathname();
   return (
-    <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:flex lg:flex-col">
-      <div className="flex h-14 items-center gap-3 border-b border-slate-200 px-6">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-sm font-bold text-white">
+    <aside className="hidden w-60 shrink-0 flex-col bg-[#0d1f36] lg:flex">
+      {/* Brand */}
+      <div className="flex h-16 items-center gap-3 px-5">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-sm font-extrabold text-[#0d1f36]">
           LR
         </div>
         <div>
-          <p className="text-sm font-semibold leading-none">Land Records</p>
-          <p className="text-xs text-slate-500">Digitization System</p>
+          <p className="text-sm font-semibold leading-tight text-white">Land Records</p>
+          <p className="text-xs leading-tight text-slate-400">Digitization System</p>
         </div>
       </div>
-      <nav className="flex-1 p-4">
-        <p className="mb-3 px-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Pipeline
-        </p>
-        <ul className="space-y-1">
-          {nav.map((item) => {
-            const isActive = active ? item.label === active : pathname === item.href;
-            const content = (
-              <div
-                className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm ${
-                  isActive ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                <span className={isActive ? "font-medium" : ""}>{item.label}</span>
+
+      {/* Nav */}
+      <nav className="flex-1 space-y-1 px-3 py-4">
+        {nav.map((item) => {
+          const Icon = item.icon;
+          const isActive = active
+            ? item.label === active
+            : pathname === item.href ||
+              (item.href !== "/" && item.href !== "#" && pathname.startsWith(item.href));
+          const content = (
+            <div
+              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
+                isActive
+                  ? "bg-[#e7eefe] font-semibold text-[#0d1f36]"
+                  : "font-medium text-slate-300 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              <Icon size={19} weight={isActive ? "fill" : "regular"} aria-hidden />
+              <span className="flex-1">{item.label}</span>
+              {item.stage && (
                 <span
-                  className={`rounded-full px-2 py-0.5 text-xs ${
-                    isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    isActive ? "bg-[#0d1f36]/10 text-[#0d1f36]" : "bg-white/10 text-slate-300"
                   }`}
                 >
-                  {item.hint}
+                  {item.stage}
                 </span>
-              </div>
-            );
-            return (
-              <li key={item.label}>
-                {item.href === "#" ? (
-                  <div className="cursor-not-allowed opacity-60">{content}</div>
-                ) : (
-                  <Link href={item.href}>{content}</Link>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        <div className="mt-6 rounded-lg bg-violet-50 p-3 ring-1 ring-violet-200">
-          <p className="text-xs font-medium text-violet-800">Stage 5 — Handwriting TrOCR</p>
-          <p className="mt-1 text-xs leading-relaxed text-violet-700">
-            Pretrained TrOCR inference live. Fine-tune via <code className="bg-white px-1">scripts/train_trocr.py</code>.
-          </p>
-        </div>
+              )}
+            </div>
+          );
+          return (
+            <div key={item.label}>
+              {item.href === "#" ? (
+                <div className="cursor-not-allowed opacity-80" title="Coming soon">
+                  {content}
+                </div>
+              ) : (
+                <Link href={item.href}>{content}</Link>
+              )}
+            </div>
+          );
+        })}
       </nav>
-      <div className="border-t border-slate-200 p-4">
-        <p className="text-xs text-slate-400">Mock data only · No gov API</p>
+
+      {/* Govt footer */}
+      <div className="space-y-3 p-5">
+        <div className="flex items-center gap-2.5">
+          <Bank size={30} weight="light" className="shrink-0 text-slate-300" aria-hidden />
+          <div>
+            <p className="text-xs leading-tight text-slate-300">Department of</p>
+            <p className="text-xs font-semibold leading-tight text-white">Revenue</p>
+            <p className="text-xs leading-tight text-slate-400">Government of India</p>
+          </div>
+        </div>
+        <p className="text-xs text-slate-500">v1.0.0</p>
       </div>
     </aside>
   );

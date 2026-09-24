@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { FileArrowUp, FolderOpen } from "@phosphor-icons/react";
 import { uploadDocument } from "@/services/api";
 import type { Document } from "@/types";
 
@@ -76,6 +77,12 @@ export function UploadDropzone({
   return (
     <div className="w-full">
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Upload land record files"
+        onKeyDown={(e) => {
+          if ((e.key === "Enter" || e.key === " ") && !uploading) inputRef.current?.click();
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver(true);
@@ -83,11 +90,11 @@ export function UploadDropzone({
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
         onClick={() => !uploading && inputRef.current?.click()}
-        className={`relative flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed bg-white px-6 py-10 text-center transition ${
+        className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-6 py-10 text-center transition ${
           dragOver
-            ? "border-slate-900 bg-slate-50"
-            : "border-slate-300 hover:border-slate-400 hover:bg-slate-50"
-        } ${uploading ? "pointer-events-none opacity-60" : ""}`}
+            ? "border-blue-500 bg-blue-50"
+            : "border-blue-300 bg-[#f6fbff] hover:border-blue-400 hover:bg-blue-50/60"
+        } ${uploading ? "pointer-events-none opacity-70" : ""}`}
       >
         <input
           ref={inputRef}
@@ -98,31 +105,39 @@ export function UploadDropzone({
           disabled={uploading}
         />
 
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-900 text-white">
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden
-          >
-            <path d="M12 16V4M12 4l-4 4M12 4l4 4" />
-            <path d="M20 16v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2" />
-          </svg>
-        </div>
+        <FileArrowUp size={52} weight="light" className="text-[#0d1f36]" aria-hidden />
 
-        <p className="mt-4 text-sm font-semibold text-slate-900">
-          {uploading ? `Uploading ${progress}%` : "Drag and drop land-record file"}
+        <p className="mt-4 text-[15px] font-bold text-slate-900">
+          {uploading ? `Uploading ${progress}%` : "Drag and drop land record files here"}
         </p>
-        <p className="mt-1 text-xs text-slate-500">
-          or click to browse — PDF, JPG, JPEG, PNG, TIFF · Max {MAX_SIZE_MB} MB
+        <p className="mt-1 text-[13px] text-slate-500">
+          or click to browse from your computer
         </p>
 
-        <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-          {ACCEPTED_EXTS.map((ext) => (
-            <span key={ext} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={(e) => {
+            e.stopPropagation();
+            inputRef.current?.click();
+          }}
+          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#0e2a4e] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#14365f] disabled:opacity-60"
+        >
+          <FolderOpen size={18} weight="bold" aria-hidden />
+          Browse Files
+        </button>
+
+        <p className="mt-5 text-xs text-slate-400">
+          Supported formats: PDF, JPG, JPEG, PNG, TIFF, TIF <span className="mx-1">•</span> Max
+          size: {MAX_SIZE_MB} MB
+        </p>
+
+        <div className="mt-3 flex flex-wrap justify-center gap-2">
+          {["PDF", "JPG", "JPEG", "PNG", "TIFF", "TIF"].map((ext) => (
+            <span
+              key={ext}
+              className="rounded-md bg-[#e9f1fa] px-3 py-1 text-xs font-medium text-slate-600"
+            >
               {ext}
             </span>
           ))}
@@ -131,14 +146,10 @@ export function UploadDropzone({
         {uploading && (
           <div className="mt-6 h-2 w-full max-w-md overflow-hidden rounded-full bg-slate-200">
             <div
-              className="h-full bg-slate-900 transition-all duration-200"
+              className="h-full bg-[#0e2a4e] transition-all duration-200"
               style={{ width: `${progress}%` }}
             />
           </div>
-        )}
-
-        {progress > 0 && uploading && (
-          <p className="mt-1 text-xs text-slate-500">{progress}%</p>
         )}
       </div>
 
@@ -152,11 +163,6 @@ export function UploadDropzone({
           {success}
         </div>
       )}
-
-      <p className="mt-3 text-xs text-slate-400">
-        Security: server validates MIME + extension + size, generates unique filename, prevents path traversal.
-        Files never leave local prototype storage.
-      </p>
     </div>
   );
 }
