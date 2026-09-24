@@ -2,8 +2,7 @@
 
 import { useState, useCallback } from "react";
 import Link from "next/link";
-import { Header } from "@/components/layout/Header";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { AppShell } from "@/components/layout/AppShell";
 import { apiBase } from "@/services/api";
 
 type HandwritingResult = {
@@ -101,11 +100,7 @@ export default function HandwritingPage() {
   };
 
   return (
-    <div className="flex min-h-screen">
-      <Sidebar active="Handwriting" />
-      <div className="flex flex-1 flex-col">
-        <Header />
-        <main className="flex-1 p-6 lg:p-8">
+    <AppShell active="Handwriting" mainClassName="flex-1 p-6 lg:p-8">
           <div className="mb-6">
             <h1 className="text-2xl font-semibold tracking-tight">Handwritten OCR — TrOCR</h1>
             <p className="mt-1 max-w-3xl text-sm text-slate-600">
@@ -257,8 +252,6 @@ export default function HandwritingPage() {
               Structure <code className="bg-white px-1">data/handwriting/train/images + labels.tsv</code> — see <code className="bg-white px-1">docs/handwriting_dataset.md</code> and run <code className="bg-white px-1">python scripts/train_trocr.py --validate-only</code> then <code className="bg-white px-1">--dry-run</code>. Do not auto-train (expensive).
             </p>
           </div>
-        </main>
-      </div>
-    </div>
+    </AppShell>
   );
 }

@@ -21,16 +21,30 @@ const nav = [
   { label: "Review Queue", href: "#", icon: ClipboardText, stage: "Stage 5" },
 ];
 
-export function Sidebar({ active }: { active?: string }) {
+export function Sidebar({
+  active,
+  collapsed = false,
+}: {
+  active?: string;
+  collapsed?: boolean;
+}) {
   const pathname = usePathname();
   return (
-    <aside className="hidden w-60 shrink-0 flex-col bg-[#0d1f36] lg:flex">
+    <aside
+      className={`relative hidden shrink-0 flex-col overflow-hidden bg-[#0d1f36] transition-[width] duration-300 ease-in-out lg:flex ${
+        collapsed ? "w-[76px]" : "w-60"
+      }`}
+    >
       {/* Brand */}
-      <div className="flex h-16 items-center gap-3 px-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-sm font-extrabold text-[#0d1f36]">
+      <div className={`flex h-16 items-center gap-3 transition-all duration-300 ${collapsed ? "justify-center px-0" : "px-5"}`}>
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-sm font-extrabold text-[#0d1f36]">
           LR
         </div>
-        <div>
+        <div
+          className={`overflow-hidden whitespace-nowrap transition-all duration-300 ${
+            collapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"
+          }`}
+        >
           <p className="text-sm font-semibold leading-tight text-white">Land Records</p>
           <p className="text-xs leading-tight text-slate-400">Digitization System</p>
         </div>
@@ -46,17 +60,26 @@ export function Sidebar({ active }: { active?: string }) {
               (item.href !== "/" && item.href !== "#" && pathname.startsWith(item.href));
           const content = (
             <div
-              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
+              title={collapsed ? item.label : undefined}
+              className={`flex items-center rounded-lg py-2.5 text-sm transition-all duration-300 ${
+                collapsed ? "justify-center px-0" : "gap-3 px-3"
+              } ${
                 isActive
                   ? "bg-[#e7eefe] font-semibold text-[#0d1f36]"
                   : "font-medium text-slate-300 hover:bg-white/10 hover:text-white"
               }`}
             >
-              <Icon size={19} weight={isActive ? "fill" : "regular"} aria-hidden />
-              <span className="flex-1">{item.label}</span>
-              {item.stage && (
+              <Icon size={19} weight={isActive ? "fill" : "regular"} aria-hidden className="shrink-0" />
+              <span
+                className={`flex-1 overflow-hidden whitespace-nowrap transition-all duration-300 ${
+                  collapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"
+                }`}
+              >
+                {item.label}
+              </span>
+              {item.stage && !collapsed && (
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium transition-opacity duration-300 ${
                     isActive ? "bg-[#0d1f36]/10 text-[#0d1f36]" : "bg-white/10 text-slate-300"
                   }`}
                 >
@@ -68,11 +91,13 @@ export function Sidebar({ active }: { active?: string }) {
           return (
             <div key={item.label}>
               {item.href === "#" ? (
-                <div className="cursor-not-allowed opacity-80" title="Coming soon">
+                <div className="cursor-not-allowed opacity-80" title={collapsed ? item.label : "Coming soon"}>
                   {content}
                 </div>
               ) : (
-                <Link href={item.href}>{content}</Link>
+                <Link href={item.href} title={collapsed ? item.label : undefined}>
+                  {content}
+                </Link>
               )}
             </div>
           );
@@ -81,15 +106,19 @@ export function Sidebar({ active }: { active?: string }) {
 
       {/* Govt footer */}
       <div className="space-y-3 p-5">
-        <div className="flex items-center gap-2.5">
+        <div className={`flex items-center gap-2.5 ${collapsed ? "justify-center" : ""}`}>
           <Bank size={30} weight="light" className="shrink-0 text-slate-300" aria-hidden />
-          <div>
+          <div
+            className={`overflow-hidden whitespace-nowrap transition-all duration-300 ${
+              collapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"
+            }`}
+          >
             <p className="text-xs leading-tight text-slate-300">Department of</p>
             <p className="text-xs font-semibold leading-tight text-white">Revenue</p>
             <p className="text-xs leading-tight text-slate-400">Government of India</p>
           </div>
         </div>
-        <p className="text-xs text-slate-500">v1.0.0</p>
+        {!collapsed && <p className="whitespace-nowrap text-xs text-slate-500">v1.0.0</p>}
       </div>
     </aside>
   );

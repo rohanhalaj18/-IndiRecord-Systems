@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Header } from "@/components/layout/Header";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { AppShell } from "@/components/layout/AppShell";
 import { StatusCard } from "@/components/dashboard/StatusCard";
 import { PipelineOverview } from "@/components/dashboard/PipelineOverview";
 import { getHealth, type HealthResponse } from "@/services/api";
@@ -41,11 +40,7 @@ export default function DashboardPage() {
   }, []);
 
   return (
-    <div className="flex min-h-screen">
-      <Sidebar />
-      <div className="flex flex-1 flex-col">
-        <Header />
-        <main className="flex-1 p-6 lg:p-8">
+    <AppShell mainClassName="flex-1 p-6 lg:p-8">
           {/* Title */}
           <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -134,8 +129,6 @@ export default function DashboardPage() {
           <p className="mt-8 text-center text-xs text-slate-400">
             Prototype — mock data only. No real government API integration. MongoDB + local storage.
           </p>
-        </main>
-      </div>
-    </div>
+    </AppShell>
   );
 }
