@@ -6,6 +6,24 @@ has a reviewable history.
 
 ---
 
+## 2026-09-24 — Removed notification bell + profile chip from topbar
+
+**Scope:** `components/layout/Header.tsx` only (applies to all pages using the
+shared Header: Dashboard, Upload, Document detail, Handwriting).
+
+**Changed files:**
+
+- `components/layout/Header.tsx`
+  - Removed the notification `Bell` button and the user profile chip
+    (AB avatar, "Ashish B.", "Record Operator", `CaretDown`) — not needed.
+  - Removed now-unused `Bell` / `CaretDown` Phosphor imports.
+  - Topbar now shows the document search input only; search props
+    (`searchValue` / `onSearchChange` / `searchPlaceholder`) unchanged.
+
+**Verification:** `npx tsc --noEmit` clean.
+
+---
+
 ## 2026-09-24 — Document Upload UI redesign to reference mockup + Phosphor icons
 
 **Scope:** Upload page shell and components only. No backend/API changes.

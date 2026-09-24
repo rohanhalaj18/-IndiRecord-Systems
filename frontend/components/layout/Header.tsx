@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CaretDown, MagnifyingGlass } from "@phosphor-icons/react";
+import { MagnifyingGlass } from "@phosphor-icons/react";
 
 export function Header({
   searchValue = "",
@@ -28,31 +28,6 @@ export function Header({
           aria-label="Search documents"
           className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
         />
-      </div>
-
-      <div className="ml-auto flex items-center gap-4">
-        {/* Notifications */}
-        <button
-          type="button"
-          aria-label="Notifications"
-          className="relative rounded-full p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-        >
-          <Bell size={22} aria-hidden />
-        </button>
-
-        {/* User */}
-        <button type="button" className="flex items-center gap-2.5 rounded-lg p-1 hover:bg-slate-50">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-500 text-xs font-bold text-white">
-            AB
-          </span>
-          <span className="hidden text-left sm:block">
-            <span className="block text-sm font-semibold leading-tight text-slate-900">
-              Ashish B.
-            </span>
-            <span className="block text-xs leading-tight text-slate-500">Record Operator</span>
-          </span>
-          <CaretDown size={14} className="hidden text-slate-500 sm:block" aria-hidden />
-        </button>
       </div>
     </header>
   );
