@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Bank,
   ClipboardText,
   FileText,
   House,
@@ -31,12 +30,12 @@ export function Sidebar({
   const pathname = usePathname();
   return (
     <aside
-      className={`relative hidden shrink-0 flex-col overflow-hidden bg-[#0d1f36] transition-[width] duration-300 ease-in-out lg:flex ${
+      className={`sticky top-0 hidden h-screen shrink-0 flex-col self-start overflow-hidden bg-[#0d1f36] transition-[width] duration-300 ease-in-out lg:flex ${
         collapsed ? "w-[76px]" : "w-60"
       }`}
     >
       {/* Brand */}
-      <div className={`flex h-16 items-center gap-3 transition-all duration-300 ${collapsed ? "justify-center px-0" : "px-5"}`}>
+      <div className={`flex h-16 shrink-0 items-center gap-3 transition-all duration-300 ${collapsed ? "justify-center px-0" : "px-5"}`}>
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-sm font-extrabold text-[#0d1f36]">
           LR
         </div>
@@ -51,7 +50,7 @@ export function Sidebar({
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 space-y-1 px-3 py-4">
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 py-4">
         {nav.map((item) => {
           const Icon = item.icon;
           const isActive = active
@@ -105,9 +104,13 @@ export function Sidebar({
       </nav>
 
       {/* Govt footer */}
-      <div className="space-y-3 p-5">
+      <div className="mt-auto shrink-0 space-y-3 border-t border-white/10 p-5">
         <div className={`flex items-center gap-2.5 ${collapsed ? "justify-center" : ""}`}>
-          <Bank size={30} weight="light" className="shrink-0 text-slate-300" aria-hidden />
+          <img
+            src="/emblem-of-india.svg"
+            alt="National Emblem of India"
+            className="h-9 w-auto shrink-0 brightness-0 invert"
+          />
           <div
             className={`overflow-hidden whitespace-nowrap transition-all duration-300 ${
               collapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"

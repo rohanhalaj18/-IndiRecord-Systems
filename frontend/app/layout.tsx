@@ -5,6 +5,9 @@ export const metadata: Metadata = {
   title: "Land Record Digitization — Dashboard",
   description:
     "AI-powered multimodal land record digitization & validation system — prototype dashboard",
+  icons: {
+    icon: "/emblem-of-india.svg",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
