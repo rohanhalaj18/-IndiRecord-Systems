@@ -102,57 +102,82 @@ class SarvamOCRProvider(OCRProvider):
                         return job
                     raise RuntimeError(f"Sarvam create job failed, no job_id in {job}")
                 logger.info("Sarvam digitise job created %s", job_id)
-                # 2) Poll status
+                # 2) Poll status - 10-page PDFs take ~118s, so poll up to 180s (60*3)
                 import asyncio
                 status_url = f"{settings.sarvam_status_url.rstrip('/')}/{job_id}/status"
                 download_url = f"{settings.sarvam_status_url.rstrip('/')}/{job_id}/download-url"
+                results_url = f"{settings.sarvam_status_url.rstrip('/')}/{job_id}/results"
                 # Also try results endpoint for digitise with json? Docs show download-url for digitise
                 terminal = {"completed", "partially_completed", "failed", "rejected"}
-                for attempt in range(30):  # up to ~90s
+                st = {}
+                status = "pending"
+                max_attempts = 60  # 180s total — observed 10-page PDF needs ~118s
+                for attempt in range(max_attempts):
                     await asyncio.sleep(3)
-                    st_resp = await client.get(status_url, headers=headers)
-                    st_resp.raise_for_status()
-                    st = st_resp.json()
-                    status = (st.get("status") or "").lower()
-                    logger.info("Sarvam job %s status=%s attempt %d", job_id, status, attempt)
+                    try:
+                        st_resp = await client.get(status_url, headers=headers)
+                        st_resp.raise_for_status()
+                        st = st_resp.json()
+                        status = (st.get("status") or "").lower()
+                    except Exception as e:
+                        logger.warning("Sarvam status poll failed attempt %d for %s: %s", attempt, job_id, e)
+                        continue
+                    logger.info("Sarvam job %s status=%s attempt %d/%d", job_id, status, attempt, max_attempts)
                     if status in terminal:
                         if status in ("failed", "rejected"):
                             raise RuntimeError(f"Sarvam job {job_id} {status}: {st}")
                         break
                 else:
-                    raise RuntimeError(f"Sarvam job {job_id} timed out polling status")
-
-                # 3) Fetch download URL
-                dl_resp = await client.get(download_url, headers=headers)
-                dl_resp.raise_for_status()
-                dl = dl_resp.json()
-                url_to_fetch = dl.get("url") or dl.get("download_url")
-                if not url_to_fetch:
-                    # Try results endpoint as fallback for json output
-                    results_url = f"{settings.sarvam_status_url.rstrip('/')}/{job_id}/results"
+                    # Final grace: try one more direct /results fetch before giving up — job may have completed between polls
                     try:
-                        r2 = await client.get(results_url, headers=headers)
-                        if r2.status_code == 200:
-                            return r2.json()
-                    except Exception:
-                        pass
-                    raise RuntimeError(f"No download_url in {dl}")
-                # 4) Fetch the ZIP/json result
-                # The download is a ZIP with json per page; for output_format json we can try results endpoint directly
-                # Try results first for structured json
+                        r_final = await client.get(results_url, headers=headers)
+                        if r_final.status_code == 200:
+                            j_final = r_final.json()
+                            if j_final.get("status") in ("completed", "partially_completed") or "documents" in j_final:
+                                logger.info("Sarvam job %s recovered via /results after timeout, status=%s", job_id, j_final.get("status"))
+                                return j_final
+                    except Exception as e:
+                        logger.debug("Sarvam final /results recovery failed for %s: %s", job_id, e)
+                    raise RuntimeError(f"Sarvam job {job_id} timed out polling status after {max_attempts*3}s (last status={status})")
+
+                # 3) Prefer /results (structured JSON with bbox) over download-url ZIP
+                # Try results first — contains documents[].pages[].blocks with coordinates
                 try:
-                    results_url = f"{settings.sarvam_status_url.rstrip('/')}/{job_id}/results"
                     r_res = await client.get(results_url, headers=headers)
                     if r_res.status_code == 200:
                         j = r_res.json()
-                        # Sarvam results for digitise with json may be in j
-                        logger.info("Sarvam results fetched via /results for %s", job_id)
-                        return j
+                        if j.get("documents") or j.get("pages") or j.get("status") == "completed":
+                            logger.info("Sarvam results fetched via /results for %s", job_id)
+                            return j
                 except Exception as e:
-                    logger.debug("Sarvam /results fetch failed, falling back to download-url: %s", e)
-                # If results not available, fetch ZIP and parse (fallback to mock structure for now)
-                logger.info("Sarvam download url %s for %s", url_to_fetch, job_id)
-                return {"job_id": job_id, "status": status, "download_url": url_to_fetch, "_sarvam_job": job, "_status": st, "_download": dl}
+                    logger.debug("Sarvam /results fetch failed for %s: %s", job_id, e)
+                # 4) Fallback to download-url
+                try:
+                    dl_resp = await client.get(download_url, headers=headers)
+                    dl_resp.raise_for_status()
+                    dl = dl_resp.json()
+                    url_to_fetch = dl.get("url") or dl.get("download_url")
+                    if url_to_fetch:
+                        logger.info("Sarvam download url %s for %s", url_to_fetch, job_id)
+                        # If results already fetched above we'd have returned; otherwise return download info
+                        # Try one more results fetch before returning download-only
+                        try:
+                            r2 = await client.get(results_url, headers=headers)
+                            if r2.status_code == 200:
+                                return r2.json()
+                        except Exception:
+                            pass
+                        return {"job_id": job_id, "status": status, "download_url": url_to_fetch, "_sarvam_job": job, "_status": st, "_download": dl}
+                except Exception as e:
+                    logger.debug("Sarvam download-url fetch failed for %s: %s", job_id, e)
+                # Final attempt: results again
+                try:
+                    r_final = await client.get(results_url, headers=headers)
+                    if r_final.status_code == 200:
+                        return r_final.json()
+                except Exception:
+                    pass
+                raise RuntimeError(f"Sarvam job {job_id} completed but no results/download_url available")
         except Exception as e:
             if is_test:
                 logger.warning("Sarvam API failed in test mode, falling back to mock: %s", e)
