@@ -99,7 +99,7 @@ async def get_original_file(document_id: str):
     description="variant: original | processed | grayscale | contrast | light_denoise | adaptive_threshold | illumination | debug, page: 1-indexed",
 )
 async def get_page_image(document_id: str, variant: str, page: int):
-    allowed = {"original", "processed", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination"}
+    allowed = {"original", "processed", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination", "sauvola", "shadow_removed", "histogram_stretch", "faded_enhance"}
     # Also allow debug prefix
     if variant.startswith("debug_"):
         variant = variant[6:]

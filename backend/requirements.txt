@@ -15,5 +15,8 @@ opencv-python-headless==4.10.0.84
 PyMuPDF==1.24.10
 numpy==1.26.4
 Pillow==11.0.0
+# Stage - triage handwriting ML (hybrid heuristic + RF) — uses scikit-image HOG/LBP + scikit-learn
+scikit-image==0.24.0
+scikit-learn==1.3.2
 # Stage - Sarvam + Gemini (sole providers per stage spec)
 google-generativeai==0.8.4

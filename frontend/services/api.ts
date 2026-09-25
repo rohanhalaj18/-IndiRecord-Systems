@@ -376,3 +376,140 @@ export function uploadDocument(
 }
 
 export const apiBase = API_BASE;
+
+// ---- GIS / Cadastral (Stage 10: MongoDB GeoJSON 2dsphere, not PostGIS) ----
+export type CadastralParcel = {
+  parcel_id: string;
+  survey_number: string;
+  village: string;
+  taluk: string;
+  district: string;
+  owner_name: string;
+  area: { value: number; unit: string };
+  geometry: { type: string; coordinates: any };
+  id?: string;
+};
+
+export type ParcelListResponse = {
+  items: CadastralParcel[];
+  total: number;
+  filters: Record<string, any>;
+  limit: number;
+  offset: number;
+};
+
+export async function listParcels(params: {
+  village?: string;
+  taluk?: string;
+  district?: string;
+  owner?: string;
+  survey_number?: string;
+  limit?: number;
+  offset?: number;
+} = {}): Promise<ParcelListResponse> {
+  const qs = new URLSearchParams();
+  if (params.village) qs.set("village", params.village);
+  if (params.taluk) qs.set("taluk", params.taluk);
+  if (params.district) qs.set("district", params.district);
+  if (params.owner) qs.set("owner", params.owner);
+  if (params.survey_number) qs.set("survey_number", params.survey_number);
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.offset) qs.set("offset", String(params.offset));
+  const url = `${API_BASE}/api/parcels${qs.toString() ? `?${qs.toString()}` : ""}`;
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Failed to list parcels: ${res.status}`);
+  return res.json();
+}
+
+export async function getParcelBySurvey(survey_number: string): Promise<CadastralParcel> {
+  const res = await fetch(`${API_BASE}/api/parcels/${encodeURIComponent(survey_number)}`, { cache: "no-store" });
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || `Parcel not found: ${res.status}`);
+    } catch {
+      throw new Error(`Parcel not found: ${res.status} ${text}`);
+    }
+  }
+  return res.json();
+}
+
+export type GISValidateRequest = {
+  survey_number: string;
+  latitude: number;
+  longitude: number;
+  document_id?: string;
+};
+
+export type GISValidateResponse = {
+  parcel_found: boolean;
+  parcel_id?: string | null;
+  survey_number?: string;
+  survey_number_match?: boolean | null;
+  location_inside_parcel?: boolean | null;
+  geometry?: { type: string; coordinates: any } | null;
+  validation?: any;
+};
+
+export async function validateGisPoint(payload: GISValidateRequest): Promise<GISValidateResponse> {
+  const res = await fetch(`${API_BASE}/api/gis/validate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || `GIS validate failed: ${res.status}`);
+    } catch {
+      throw new Error(`GIS validate failed: ${res.status} ${text}`);
+    }
+  }
+  return res.json();
+}
+
+export type GISDocumentValidation = {
+  document_id?: string | null;
+  survey_number: { document: string | null; database: string | null; status: string; normalized_document?: string | null; normalized_database?: string | null };
+  area: { document: number | null; document_unit?: string | null; document_raw?: string | null; cadastral: number | null; cadastral_unit?: string | null; difference: number | null; difference_percentage: number | null; status: string; tolerance_percent: number };
+  owner: { document: string | null; cadastral: string | null; status: string; normalized_document?: string | null; normalized_cadastral?: string | null };
+  village: { document: string | null; cadastral: string | null; status: string; taluk?: any; district?: any };
+  spatial: { status: string; parcel_found: boolean; location_inside_parcel: boolean | null; parcel_id: string | null; method?: string | null; details?: string | null };
+  overall_status: string;
+  warnings: string[];
+  elapsed_seconds?: number;
+  timestamp?: string;
+  cadastral_parcel?: CadastralParcel | null;
+};
+
+export async function validateDocumentGis(
+  document_id: string,
+  latitude?: number,
+  longitude?: number,
+  tolerance?: number
+): Promise<GISDocumentValidation> {
+  const params = new URLSearchParams();
+  if (latitude !== undefined) params.set("latitude", String(latitude));
+  if (longitude !== undefined) params.set("longitude", String(longitude));
+  if (tolerance !== undefined) params.set("tolerance", String(tolerance));
+  const url = `${API_BASE}/api/gis/validate/${document_id}${params.toString() ? `?${params.toString()}` : ""}`;
+  const res = await fetch(url, { method: "POST" });
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || `GIS validation failed: ${res.status}`);
+    } catch {
+      throw new Error(`GIS validation failed: ${res.status} ${text}`);
+    }
+  }
+  return res.json();
+}
+
+export async function findParcelByPoint(latitude: number, longitude: number): Promise<CadastralParcel> {
+  const res = await fetch(`${API_BASE}/api/gis/point?latitude=${latitude}&longitude=${longitude}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`No parcel at point: ${res.status}`);
+  return res.json();
+}

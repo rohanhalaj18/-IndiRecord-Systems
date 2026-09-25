@@ -203,3 +203,111 @@ def resize_if_large(img: np.ndarray, max_dim: int = 3000) -> np.ndarray:
     scale = max_dim / max(h, w)
     new_w, new_h = int(w * scale), int(h * scale)
     return cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+
+
+def remove_borders(img: np.ndarray, border_ratio: float = 0.02) -> Tuple[np.ndarray, str]:
+    """Remove black scanner borders and crop to content area.
+
+    Uses contour analysis to find the largest content region,
+    then crops to its bounding box. Handles black borders, punched holes,
+    and stray marks outside the content area.
+    """
+    try:
+        gray = _ensure_gray(img)
+        h, w = gray.shape[:2]
+
+        # Threshold to separate content from dark borders
+        _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+
+        # Morphological closing to connect content regions
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (50, 50))
+        closed = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, kernel)
+
+        # Find contours
+        contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not contours:
+            return img, "border_removal: no contours found, skipped"
+
+        # Find largest contour by area
+        largest = max(contours, key=cv2.contourArea)
+        area = cv2.contourArea(largest)
+
+        # Only crop if the content area is meaningfully smaller than the full image
+        image_area = h * w
+        if area < image_area * 0.3:
+            return img, f"border_removal: content area too small ({area}/{image_area}), skipped"
+
+        if area > image_area * 0.95:
+            return img, "border_removal: no significant borders detected"
+
+        # Get bounding rect
+        x, y, bw, bh = cv2.boundingRect(largest)
+
+        # Add small padding (border_ratio of dimensions)
+        pad_x = int(w * border_ratio)
+        pad_y = int(h * border_ratio)
+        x1 = max(0, x - pad_x)
+        y1 = max(0, y - pad_y)
+        x2 = min(w, x + bw + pad_x)
+        y2 = min(h, y + bh + pad_y)
+
+        cropped = img[y1:y2, x1:x2]
+        if cropped.size == 0:
+            return img, "border_removal: crop resulted in empty image, skipped"
+
+        return cropped, f"border_removal: cropped {w}x{h} -> {x2-x1}x{y2-y1}"
+
+    except Exception as e:
+        logger.warning("border removal failed: %s", e)
+        return img, f"border_removal: error {e}, skipped"
+
+
+def remove_speckle(
+    img: np.ndarray, min_area: int = 12, enabled: bool = True
+) -> Tuple[np.ndarray, str]:
+    """Remove small isolated noise components (speckle) via connected component filtering.
+
+    Removes connected components smaller than min_area pixels.
+    Preserves text strokes including thin matras and diacritics.
+    """
+    if not enabled:
+        return img, "speckle_removal: skipped (disabled)"
+
+    try:
+        gray = _ensure_gray(img)
+
+        # Binarize for CC analysis
+        _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+
+        # Connected component analysis
+        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
+            binary, connectivity=8
+        )
+
+        if num_labels < 2:
+            return img, "speckle_removal: no components found"
+
+        # Create mask of tiny components to remove
+        removed_count = 0
+        mask = np.zeros_like(binary)
+        for i in range(1, num_labels):  # skip background
+            area = stats[i, cv2.CC_STAT_AREA]
+            if area < min_area:
+                mask[labels == i] = 255
+                removed_count += 1
+
+        if removed_count == 0:
+            return img, "speckle_removal: no speckle found"
+
+        # Set speckle pixels to white (background) in the original
+        result = img.copy()
+        if len(result.shape) == 3:
+            result[mask == 255] = [255, 255, 255]
+        else:
+            result[mask == 255] = 255
+
+        return result, f"speckle_removal: removed {removed_count} components < {min_area}px"
+
+    except Exception as e:
+        logger.warning("speckle removal failed: %s", e)
+        return img, f"speckle_removal: error {e}, skipped"

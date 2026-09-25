@@ -71,7 +71,7 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = Field(default=60, alias="JWT_EXPIRE_MINUTES")
 
     # Preprocessing (Stage 2) - Adaptive (reworked)
-    preprocess_dpi: int = Field(default=200, alias="PREPROCESS_DPI")
+    preprocess_dpi: int = Field(default=300, alias="PREPROCESS_DPI")
     preprocess_orientation_enabled: bool = Field(default=True, alias="PREPROCESS_ORIENTATION_ENABLED")
     preprocess_deskew_enabled: bool = Field(default=True, alias="PREPROCESS_DESKEW_ENABLED")
     preprocess_deskew_threshold: float = Field(default=0.5, alias="PREPROCESS_DESKEW_THRESHOLD")
@@ -127,6 +127,10 @@ class Settings(BaseSettings):
     supported_languages: str = Field(
         default="en,hi,mr,kn,ta,te,gu,bn,ml,pa", alias="SUPPORTED_LANGUAGES"
     )
+
+    # GIS / Cadastral validation (Stage 10)
+    area_tolerance_percent: float = Field(default=5.0, alias="AREA_TOLERANCE_PERCENT")
+    gis_default_srid: int = Field(default=4326, alias="GIS_DEFAULT_SRID")
 
 
 @lru_cache

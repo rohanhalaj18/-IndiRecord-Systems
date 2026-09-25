@@ -23,7 +23,7 @@ from app.services.preprocessing.analyzer import (
 )
 from app.services.preprocessing.scorer import score_variant, select_best_variant
 from app.services.preprocessing.variants import generate_variants
-from app.services.preprocessing.transforms import correct_orientation, deskew
+from app.services.preprocessing.transforms import correct_orientation, deskew, remove_borders, remove_speckle
 from app.utils.storage import get_storage
 
 logger = logging.getLogger("land_record.preprocessing.adaptive")
@@ -121,6 +121,26 @@ def adaptive_preprocess_single_image(
     except Exception as e:
         logs.append(f"deskew: error {e}")
 
+    # Border removal — crop away scanner borders and stray marks
+    try:
+        base, msg = remove_borders(base)
+        logs.append(msg)
+    except Exception as e:
+        logs.append(f"border_removal: error {e}")
+
+    # Speckle removal — remove tiny isolated noise components
+    noise_level = quality.get("noise", 0)
+    if noise_level > 0.05:
+        try:
+            # Higher noise → larger min_area threshold to catch more speckle
+            min_area = 12 if noise_level < 0.1 else 20
+            base, msg = remove_speckle(base, min_area=min_area)
+            logs.append(msg)
+        except Exception as e:
+            logs.append(f"speckle_removal: error {e}")
+    else:
+        logs.append(f"speckle_removal: skipped (noise {noise_level:.3f} < 0.05)")
+
     # 4. Profile-aware decisions
     # For HANDWRITTEN: minimal, avoid binarization
     # For MAP: almost none
@@ -157,24 +177,28 @@ def adaptive_preprocess_single_image(
         }
 
     # 5. Generate multiple candidate variants from base
-    # Decide whether to include illumination variant
+    # Decide whether to include illumination variant: background uneven OR profile MIXED (mixed needs illumination)
     include_illum = detect_background_uneven(quality)
-    if include_illum:
+    # For MIXED (handwritten+printed), illumination helps normalize uneven legacy scans
+    if profile == PROFILE_MIXED:
+        include_illum = True
+        logs.append(f"MIXED profile → force illumination (bg var {quality['background_variation']})")
+    elif include_illum:
         logs.append(f"background uneven detected var {quality['background_variation']} → including illumination variant")
     else:
-        logs.append(f"background even var {quality['background_variation']} → skip illumination")
+        logs.append(f"background even var {quality['background_variation']} → skip illumination (profile {profile})")
 
-    # Check adaptive decisions for logging
+    # Check adaptive decisions for logging (tuned for faded)
     denoise_needed = should_denoise(quality)
     contrast_needed = should_enhance_contrast(quality)
     binarize_needed = should_binarize(quality, is_handwritten=is_handwritten)
 
     logs.append(f"adaptive decisions: denoise_needed={denoise_needed} contrast_needed={contrast_needed} binarize_needed={binarize_needed} (profile {profile})")
 
-    # Generate all variants (we generate all 5, but scorer will decide)
-    # For HANDWRITTEN, we will generate but scorer will penalize binarized
+    # Generate all variants (now 5-7: original, grayscale, contrast, light_denoise, adaptive_threshold, faded_enhance, illumination)
+    # faded_enhance auto-included when std<35 or dr<90; illumination when include_illum or MIXED
     try:
-        variants = generate_variants(base, include_illumination=include_illum)
+        variants = generate_variants(base, include_illumination=include_illum, profile=profile)
         logs.append(f"generated {len(variants)} variants: {list(variants.keys())}")
     except Exception as e:
         logger.error("variant generation failed: %s", e)

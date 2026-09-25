@@ -58,7 +58,7 @@ def get_sync_db() -> SyncDatabase:
 
 
 async def ensure_indexes() -> None:
-    """Ensure indexes for stage collections: documents, ocr_results, extracted_land_records, validation_results."""
+    """Ensure indexes for stage collections: documents, ocr_results, extracted_land_records, validation_results, cadastral_parcels (Stage 10)."""
     try:
         db = get_mongo_db()
         # documents
@@ -83,8 +83,41 @@ async def ensure_indexes() -> None:
             await db["validation_results"].create_index("document_id")
         except Exception:
             pass
+        # Stage 10: cadastral_parcels — GIS with 2dsphere
+        try:
+            await db["cadastral_parcels"].create_index("parcel_id", unique=True)
+            await db["cadastral_parcels"].create_index("survey_number")
+            await db["cadastral_parcels"].create_index("village")
+            await db["cadastral_parcels"].create_index([("geometry", "2dsphere")])
+            logger.info("cadastral_parcels indexes ensured (parcel_id unique, survey_number, village, geometry 2dsphere)")
+        except Exception as e:
+            logger.debug("cadastral_parcels index creation failed: %s", e)
+        # gis_validations cache (optional)
+        try:
+            await db["gis_validations"].create_index("document_id")
+            await db["gis_validations"].create_index("survey_number")
+        except Exception:
+            pass
     except Exception as e:
         logger.debug("ensure_indexes failed: %s", e)
+
+
+async def ensure_cadastral_2dsphere_index() -> bool:
+    """Explicitly ensure 2dsphere index exists on cadastral_parcels.geometry. Returns True if created/verified."""
+    try:
+        db = get_mongo_db()
+        # Check existing indexes
+        existing = await db["cadastral_parcels"].list_indexes().to_list(length=None)
+        for idx in existing:
+            key = idx.get("key", {})
+            if "geometry" in key and key["geometry"] == "2dsphere":
+                return True
+        await db["cadastral_parcels"].create_index([("geometry", "2dsphere")])
+        logger.info("Created 2dsphere index on cadastral_parcels.geometry")
+        return True
+    except Exception as e:
+        logger.warning("2dsphere index verification/creation failed: %s", e)
+        return False
 
 
 async def ping_mongo() -> bool:

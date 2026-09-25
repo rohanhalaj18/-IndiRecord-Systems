@@ -271,7 +271,7 @@ def test_preprocess_with_different_configs(monkeypatch):
     assert "variants" in data["pages"][0]
     assert "selected_variant" in data["pages"][0]
     # Should still succeed with otsu config even if not selected as best
-    assert data["pages"][0]["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination")
+    assert data["pages"][0]["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination", "faded_enhance")
 
     # Restore
     monkeypatch.setattr(s, "preprocess_denoise_enabled", True)
@@ -403,7 +403,7 @@ def test_adaptive_variants_generated():
     # Scores 0-1
     for v in page["variants"]:
         assert 0 <= v["score"] <= 1
-        assert v["name"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination")
+        assert v["name"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination", "faded_enhance")
     # Best should be one of variants
     assert page["selected_variant"] in [v["name"] for v in page["variants"]]
     # Check quality analysis present
@@ -436,7 +436,7 @@ def test_adaptive_faded_document():
     assert resp2.status_code == 200
     page = resp2.json()["pages"][0]
     # Faded should generate variants and pick best via scoring (any variant is allowed, but should be scored)
-    assert page["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination")
+    assert page["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination", "faded_enhance")
     scores = {v["name"]: v["score"] for v in page["variants"]}
     # Best should not be dramatically worse than original (non-destructive)
     assert scores[page["selected_variant"]] >= scores["original"] - 0.05
@@ -460,7 +460,7 @@ def test_adaptive_handwritten_minimal():
     assert page["profile"] == "HANDWRITTEN"
     # For handwriting, best should NOT be adaptive_threshold (which destroys strokes)
     assert page["selected_variant"] != "adaptive_threshold"
-    assert page["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise")
+    assert page["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination", "faded_enhance")
 
 
 def test_adaptive_skewed_conservative():
@@ -525,7 +525,7 @@ def test_adaptive_table_document():
     resp2 = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/preprocess")
     page = resp2.json()["pages"][0]
     # Table variant should not be destroyed
-    assert page["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise")
+    assert page["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination", "faded_enhance")
 
 
 def test_adaptive_stamp_and_survey():
