@@ -294,6 +294,71 @@ export async function getExtraction(id: string): Promise<GeminiExtractionRespons
   return res.json();
 }
 
+// --- Auto Pipeline (preprocess → sarvam → gemini) ---
+export type PipelineStageStatus = {
+  status: "pending" | "running" | "completed" | "failed";
+  elapsed_seconds: number;
+  error?: string | null;
+  started_at?: string | null;
+};
+export type PipelinePageStatus = {
+  page: number;
+  preprocess: PipelineStageStatus;
+  ocr: PipelineStageStatus;
+  extract: PipelineStageStatus;
+  blocks?: number;
+};
+export type PipelineStatus = {
+  document_id: string;
+  job_id: string;
+  overall_status: "queued" | "running" | "completed" | "failed" | "partial" | "not_started";
+  stage: "queued" | "preprocess" | "ocr" | "extract" | "completed" | "failed" | "not_started";
+  stages: {
+    preprocess: PipelineStageStatus;
+    ocr: PipelineStageStatus;
+    extract: PipelineStageStatus;
+  };
+  pages?: PipelinePageStatus[];
+  pages_processed?: number;
+  created_at: string;
+  updated_at: string;
+  auto?: boolean;
+  error?: string | null;
+  elapsed_seconds?: number;
+};
+
+export async function runPipeline(id: string, opts: { force?: boolean; profile?: string } = {}): Promise<PipelineStatus> {
+  const params = new URLSearchParams();
+  if (opts.force) params.set("force", "true");
+  if (opts.profile) params.set("profile", opts.profile);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`${API_BASE}/api/documents/${id}/pipeline${qs}`, { method: "POST" });
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || `Pipeline start failed: ${res.status}`);
+    } catch {
+      throw new Error(`Pipeline start failed: ${res.status} ${text}`);
+    }
+  }
+  return res.json();
+}
+
+export async function getPipelineStatus(id: string): Promise<PipelineStatus> {
+  const res = await fetch(`${API_BASE}/api/documents/${id}/pipeline/status`, { cache: "no-store" });
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || `Pipeline status failed: ${res.status}`);
+    } catch {
+      throw new Error(`Pipeline status failed: ${res.status} ${text}`);
+    }
+  }
+  return res.json();
+}
+
 // Keep fusion types for legacy display (deprecated)
 export type FusionBox = {
   text: string;

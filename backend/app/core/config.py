@@ -70,8 +70,8 @@ class Settings(BaseSettings):
     jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
     jwt_expire_minutes: int = Field(default=60, alias="JWT_EXPIRE_MINUTES")
 
-    # Preprocessing (Stage 2) - Adaptive (reworked)
-    preprocess_dpi: int = Field(default=300, alias="PREPROCESS_DPI")
+    # Preprocessing (Stage 2) - Adaptive (reworked) — 200 DPI for speed (300 is slower, used for high-res fallback)
+    preprocess_dpi: int = Field(default=200, alias="PREPROCESS_DPI")
     preprocess_orientation_enabled: bool = Field(default=True, alias="PREPROCESS_ORIENTATION_ENABLED")
     preprocess_deskew_enabled: bool = Field(default=True, alias="PREPROCESS_DESKEW_ENABLED")
     preprocess_deskew_threshold: float = Field(default=0.5, alias="PREPROCESS_DESKEW_THRESHOLD")
@@ -127,6 +127,13 @@ class Settings(BaseSettings):
     supported_languages: str = Field(
         default="en,hi,mr,kn,ta,te,gu,bn,ml,pa", alias="SUPPORTED_LANGUAGES"
     )
+
+    # Pipeline — auto orchestration (upload → preprocess → ocr → extract)
+    auto_pipeline: bool = Field(default=True, alias="AUTO_PIPELINE")
+    pipeline_poll_interval_seconds: int = Field(default=3, alias="PIPELINE_POLL_INTERVAL_SECONDS")
+    preprocess_max_workers: int = Field(default=4, alias="PREPROCESS_MAX_WORKERS")
+    sarvam_per_page_parallel: bool = Field(default=False, alias="SARVAM_PER_PAGE_PARALLEL")  # V1 false (whole PDF), V2 true
+    gemini_max_retries: int = Field(default=1, alias="GEMINI_MAX_RETRIES")
 
     # GIS / Cadastral validation (Stage 10)
     area_tolerance_percent: float = Field(default=5.0, alias="AREA_TOLERANCE_PERCENT")

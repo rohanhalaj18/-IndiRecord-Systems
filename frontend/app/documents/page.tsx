@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Question } from "@phosphor-icons/react";
 import { AppShell } from "@/components/layout/AppShell";
 import { UploadDropzone } from "@/components/documents/UploadDropzone";
@@ -10,6 +11,7 @@ import { deleteDocument, listDocuments } from "@/services/api";
 import type { Document } from "@/types";
 
 export default function DocumentsPage() {
+  const router = useRouter();
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -43,8 +45,10 @@ export default function DocumentsPage() {
 
   const handleUploaded = useCallback((doc: Document) => {
     setDocuments((prev) => [doc, ...prev]);
-    setToast(`Uploaded ${doc.original_filename}`);
-  }, []);
+    setToast(`Uploaded ${doc.original_filename} — starting auto pipeline…`);
+    // Auto-redirect to detail with auto=1 so pipeline starts without clicks
+    setTimeout(() => router.push(`/documents/${doc.id}?auto=1`), 600);
+  }, [router]);
 
   const handleDelete = useCallback(async (id: string) => {
     if (!confirm("Delete this document? File and metadata will be removed.")) return;

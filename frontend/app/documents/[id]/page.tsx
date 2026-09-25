@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import {
   getDocument,
@@ -16,11 +16,15 @@ import {
   getOcr,
   extractFields,
   getExtraction,
+  runPipeline,
+  getPipelineStatus,
   type PreprocessResponse,
   type TriageResponse,
   type SarvamOcrResponse,
   type GeminiExtractionResponse,
+  type PipelineStatus,
 } from "@/services/api";
+import { PipelineProgress } from "@/components/pipeline/PipelineProgress";
 import type { Document } from "@/types";
 import { TriageFlow } from "@/components/triage/TriageFlow";
 import { SarvamViewer } from "@/components/sarvam/SarvamViewer";
@@ -55,6 +59,11 @@ export default function DocumentDetailPage() {
 
   const [highlightedBlocks, setHighlightedBlocks] = useState<string[]>([]);
 
+  const searchParams = useSearchParams();
+  const [pipelineStatus, setPipelineStatus] = useState<PipelineStatus | null>(null);
+  const [pipelineRunning, setPipelineRunning] = useState(false);
+  const pipelineAutoTriggered = useRef(false);
+
   const fetchDoc = useCallback(async () => {
     try {
       setLoading(true);
@@ -80,6 +89,7 @@ export default function DocumentDetailPage() {
       try { setTriageResult(await getTriage(id)); } catch {}
       try { setOcrResult(await getOcr(id)); } catch {}
       try { setExtraction(await getExtraction(id)); } catch {}
+      try { setPipelineStatus(await getPipelineStatus(id)); } catch {}
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -88,6 +98,78 @@ export default function DocumentDetailPage() {
   }, [id]);
 
   useEffect(() => { fetchDoc(); }, [fetchDoc]);
+
+  // --- Auto pipeline: poll status + auto-trigger ---
+  const handlePipeline = useCallback(async (force = false) => {
+    setPipelineRunning(true);
+    try {
+      const st = await runPipeline(id, { force });
+      setPipelineStatus(st);
+    } catch (e: unknown) {
+      // still fetch status to show error
+      try { setPipelineStatus(await getPipelineStatus(id)); } catch {}
+    } finally {
+      setPipelineRunning(false);
+    }
+  }, [id]);
+
+  // Poll while running
+  useEffect(() => {
+    if (!pipelineStatus) return;
+    const isRunning = pipelineStatus.overall_status === "running" || pipelineStatus.overall_status === "queued";
+    if (!isRunning) {
+      // When pipeline completes, refresh ocr/extraction/images automatically
+      if (pipelineStatus.overall_status === "completed" || pipelineStatus.overall_status === "partial") {
+        (async () => {
+          try { setOcrResult(await getOcr(id)); } catch {}
+          try { setExtraction(await getExtraction(id)); } catch {}
+          try {
+            const info = await listImages(id);
+            if (info.processed_images.length > 0) {
+              setImagesInfo(info);
+              setPreprocessResult({
+                document_id: id,
+                pages_processed: info.pages_processed || info.processed_images.length,
+                status: "completed",
+                processed_images: info.processed_images,
+                original_images: info.original_images,
+                logs: [],
+                errors: [],
+                elapsed_seconds: 0,
+              });
+            }
+            setDoc(await getDocument(id));
+          } catch {}
+        })();
+      }
+      return;
+    }
+    const interval = setInterval(async () => {
+      try {
+        const s = await getPipelineStatus(id);
+        setPipelineStatus(s);
+      } catch {}
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [pipelineStatus?.overall_status, pipelineStatus?.updated_at, id]);
+
+  // Auto-trigger on mount: default auto, opt-out if ?auto=0 or pipeline already started
+  useEffect(() => {
+    if (pipelineAutoTriggered.current) return;
+    if (!doc) return;
+    if (pipelineStatus === null) return; // wait for fetch
+    const autoParam = searchParams.get("auto");
+    if (autoParam === "0" || autoParam === "false") return;
+    const neverStarted = !pipelineStatus || pipelineStatus.overall_status === "not_started";
+    const hasPre = !!preprocessResult || !!(imagesInfo && imagesInfo.processed_images.length > 0);
+    const hasNoResults = !ocrResult && !extraction && !hasPre;
+    const explicitAuto = autoParam === "1" || autoParam === "true";
+    if ((neverStarted && hasNoResults) || explicitAuto) {
+      if (pipelineStatus?.overall_status === "completed" && !explicitAuto) return;
+      pipelineAutoTriggered.current = true;
+      handlePipeline(false);
+    }
+  }, [doc, pipelineStatus, preprocessResult, imagesInfo, ocrResult, extraction, searchParams, handlePipeline]);
 
   const handlePreprocess = async () => {
     setPreprocessing(true);
@@ -159,6 +241,8 @@ export default function DocumentDetailPage() {
 
           {preprocessError && <div className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{preprocessError}</div>}
           {preprocessResult && <div className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200">✓ Preprocessed {preprocessResult.pages_processed} page(s) in {preprocessResult.elapsed_seconds}s — status: {preprocessResult.status}</div>}
+
+          <PipelineProgress status={pipelineStatus} autoRunning={pipelineRunning} onRunPipeline={(f) => handlePipeline(!!f)} />
 
           <div className="mb-6 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3">
             <p className="text-xs font-bold uppercase tracking-wider text-violet-800">Stage Pipeline — SARVAM OCR + GEMINI</p>

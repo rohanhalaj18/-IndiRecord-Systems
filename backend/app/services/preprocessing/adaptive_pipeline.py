@@ -305,58 +305,65 @@ async def adaptive_preprocess_document(document_id: str, profile: str = PROFILE_
     except Exception as e:
         raise HTTPException(status_code=422, detail=f"Failed to decode: {e}")
 
-    pages = []
-    all_original_paths = []
-    all_best_paths = []
-    all_debug_paths = []  # all variants for debug
-    overall_logs = []
+    pages = [None] * len(images)  # type: ignore
+    all_original_paths = [None] * len(images)  # type: ignore
+    all_best_paths = [None] * len(images)  # type: ignore
+    all_debug_paths: list = []
+    overall_logs: list = []
     overall_status = "completed"
 
-    for idx, img in enumerate(images):
-        page_num = idx + 1
-        try:
-            result = adaptive_preprocess_single_image(img, page_idx=page_num, profile=profile)
-        except Exception as e:
-            logger.error("adaptive single page %d failed: %s", page_num, e, exc_info=True)
-            # Fallback to original
-            result = {
-                "original": img,
-                "quality": {},
-                "variants": {"original": img},
-                "scores": {"original": 0.5},
-                "best_variant": "original",
-                "best_image": img,
-                "logs": [f"error {e}"],
-            }
+    # Parallel processing: CPU-bound CV ops -> use threads (limited by preprocess_max_workers)
+    import asyncio
 
-        # Save original (preserve) under original/ and also under processed/original for backwards compat
-        # Store original rendered as PNG
+    max_workers = max(1, int(getattr(settings, "preprocess_max_workers", 4)))
+    sem = asyncio.Semaphore(max_workers)
+
+    async def _process_page(idx: int, img):
+        page_num = idx + 1
+        async with sem:
+            try:
+                # adaptive_preprocess_single_image is CPU-bound -> run in thread
+                result = await asyncio.to_thread(adaptive_preprocess_single_image, img, page_num, profile)
+            except Exception as e:
+                logger.error("adaptive single page %d failed: %s", page_num, e, exc_info=True)
+                result = {
+                    "original": img,
+                    "quality": {},
+                    "variants": {"original": img},
+                    "scores": {"original": 0.5},
+                    "best_variant": "original",
+                    "best_image": img,
+                    "logs": [f"error {e}"],
+                    "profile": profile,
+                }
+            return page_num, result, img
+
+    # Gather all pages in parallel
+    if len(images) == 1:
+        gathered = [await _process_page(0, images[0])]
+    else:
+        gathered = await asyncio.gather(*[_process_page(i, im) for i, im in enumerate(images)])
+
+    # Now save sequentially (I/O) but with results ready — saves are fast vs CPU
+    for page_num, result, _orig_img in sorted(gathered, key=lambda x: x[0]):
+        idx = page_num - 1
         try:
-            # Ensure directories exist via storage
-            # Save original under debug/original and processed/original (for backwards compat)
-            # Original file already in uploads/, but we save rendered page as original for debug
             rel_original = f"processed/{document_id}/page_{page_num:03d}_original.png"
-            # Also save under debug for new structure
             rel_debug_original = f"debug/{document_id}/page_{page_num:03d}_original.png"
             for rel in [rel_original, rel_debug_original]:
                 ok, buf = cv2.imencode(".png", result["original"])
                 if ok:
                     storage.save(buf.tobytes(), rel)
-            all_original_paths.append(rel_original)
+            all_original_paths[idx] = rel_original
 
-            # Save best variant as processed (backwards compat)
             rel_best = f"processed/{document_id}/page_{page_num:03d}_processed.png"
-            all_best_paths.append(rel_best)
-            # Also save best under debug/best and as selected variant
-            # Encode best_image
+            all_best_paths[idx] = rel_best
             ok, buf = cv2.imencode(".png", result["best_image"])
             if ok:
                 storage.save(buf.tobytes(), rel_best)
-                # Also save under debug with variant name
                 rel_best_debug = f"debug/{document_id}/page_{page_num:03d}_{result['best_variant']}.png"
                 storage.save(buf.tobytes(), rel_best_debug)
 
-            # Save all variants under debug/
             for vname, vimg in result["variants"].items():
                 rel_v = f"debug/{document_id}/page_{page_num:03d}_{vname}.png"
                 try:
@@ -367,35 +374,36 @@ async def adaptive_preprocess_document(document_id: str, profile: str = PROFILE_
                 except Exception as e:
                     logger.warning("save variant %s page %d failed: %s", vname, page_num, e)
 
-            # Also save best variant specifically under debug for easy fetch
-            # Already done
-
-            # Build page entry
             variant_list = []
             for vname, score in result["scores"].items():
                 variant_list.append({"name": vname, "score": round(float(score), 3)})
 
-            pages.append({
+            pages[idx] = {
                 "page": page_num,
                 "selected_variant": result["best_variant"],
                 "variants": sorted(variant_list, key=lambda x: x["score"], reverse=True),
                 "quality": result["quality"],
                 "profile": result.get("profile", profile),
-                "logs": result["logs"][-6:],  # last few
-            })
+                "logs": result["logs"][-6:],
+            }
             overall_logs.extend([f"page {page_num}: {m}" for m in result["logs"]])
 
         except Exception as e:
             logger.error("save page %d failed: %s", page_num, e, exc_info=True)
-            pages.append({
+            pages[idx] = {
                 "page": page_num,
                 "selected_variant": "original",
                 "variants": [{"name": "original", "score": 0.5}],
                 "quality": {},
                 "profile": profile,
                 "logs": [str(e)],
-            })
+            }
             overall_status = "completed_with_errors"
+
+    # Filter None placeholders (should not happen)
+    all_original_paths = [p for p in all_original_paths if p is not None]
+    all_best_paths = [p for p in all_best_paths if p is not None]
+    pages = [p for p in pages if p is not None]
 
     elapsed = time.time() - start
 
