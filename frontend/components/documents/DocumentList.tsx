@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -11,9 +11,11 @@ import {
   Eye,
   FileText,
   Trash,
+  X,
   XCircle,
 } from "@phosphor-icons/react";
 import type { Document } from "@/types";
+import { getFileUrl, getOriginalImageUrl } from "@/services/api";
 import { DocumentThumbnail } from "@/components/documents/DocumentThumbnail";
 
 function formatBytes(bytes: number): string {
@@ -100,6 +102,20 @@ export function DocumentList({
   deletingId?: string | null;
 }) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<Document | null>(null);
+
+  // Close the actions menu / preview on Escape so keyboard users can dismiss them.
+  useEffect(() => {
+    if (!openMenuId && !previewDoc) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenMenuId(null);
+        setPreviewDoc(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openMenuId, previewDoc]);
 
   if (loading) {
     return (
@@ -111,7 +127,7 @@ export function DocumentList({
   }
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <section className="overflow-visible rounded-2xl border border-slate-200 bg-white">
       {/* Card header */}
       <div className="flex items-center gap-3 px-5 pb-4 pt-5">
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e9f1fa] text-[#0d1f36]">
@@ -139,9 +155,9 @@ export function DocumentList({
         </div>
       ) : (
         <>
-          {/* Desktop table */}
-          <div className="hidden overflow-x-auto px-5 pb-5 md:block">
-            <table className="w-full overflow-hidden rounded-xl text-left text-sm ring-1 ring-slate-100">
+          {/* Desktop table — overflow-visible so the row Actions menu is never clipped */}
+          <div className="hidden overflow-visible px-5 pb-5 md:block">
+            <table className="w-full rounded-xl text-left text-sm ring-1 ring-slate-100">
               <thead>
                 <tr className="bg-[#f1f5f9] text-xs font-semibold text-slate-700">
                   <th className="w-10 px-4 py-3">#</th>
@@ -155,11 +171,14 @@ export function DocumentList({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {documents.map((doc, i) => (
+                {documents.map((doc, i) => {
+                  // Open the menu upward for the last rows so it never merges under / outside the card.
+                  const openUpward = i >= documents.length - 2;
+                  return (
                   <tr key={doc.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3 text-[13px] text-slate-500">{i + 1}</td>
                     <td className="px-4 py-3">
-                      <DocumentThumbnail doc={doc} />
+                      <DocumentThumbnail doc={doc} onPreview={setPreviewDoc} />
                     </td>
                     <td
                       className="max-w-[220px] truncate px-4 py-3 text-[13px] font-medium text-slate-800"
@@ -197,12 +216,14 @@ export function DocumentList({
                           <button
                             type="button"
                             aria-label="Close menu"
-                            className="fixed inset-0 z-10 cursor-default"
+                            className="fixed inset-0 z-40 cursor-default bg-transparent"
                             onClick={() => setOpenMenuId(null)}
                           />
                           <div
                             role="menu"
-                            className="absolute right-2 top-10 z-20 w-40 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 text-left shadow-lg"
+                            className={`absolute right-2 z-50 w-40 overflow-visible rounded-lg border border-slate-200 bg-white py-1 text-left shadow-lg ${
+                              openUpward ? "bottom-10" : "top-10"
+                            }`}
                           >
                             <Link
                               href={`/documents/${doc.id}`}
@@ -230,7 +251,8 @@ export function DocumentList({
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -240,7 +262,7 @@ export function DocumentList({
             {documents.map((doc, i) => (
               <div key={doc.id} className="flex items-center gap-3 py-3">
                 <span className="w-5 shrink-0 text-[13px] text-slate-400">{i + 1}</span>
-                <DocumentThumbnail doc={doc} />
+                <DocumentThumbnail doc={doc} onPreview={setPreviewDoc} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-slate-900">
                     {doc.original_filename}
@@ -275,6 +297,95 @@ export function DocumentList({
             ))}
           </div>
         </>
+      )}
+
+      {/* Click-on-preview document view */}
+      {previewDoc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview ${previewDoc.original_filename}`}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            aria-label="Close preview"
+            onClick={() => setPreviewDoc(null)}
+            className="absolute inset-0 cursor-default bg-slate-900/60"
+          />
+          <div className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center gap-3 border-b border-slate-200 px-5 py-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e9f1fa] text-[#0d1f36]">
+                <FileText size={20} aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold text-slate-900">
+                  {previewDoc.original_filename}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {extLabel(previewDoc.file_type)} · {formatBytes(previewDoc.file_size)} ·{" "}
+                  {formatDate(previewDoc.uploaded_at)}
+                </p>
+              </div>
+              <Link
+                href={`/documents/${previewDoc.id}`}
+                className="shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+              >
+                View details
+              </Link>
+              <a
+                href={getFileUrl(previewDoc.id)}
+                target="_blank"
+                rel="noreferrer"
+                className="shrink-0 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Open in new tab
+              </a>
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                aria-label="Close preview"
+                className="shrink-0 rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X size={18} weight="bold" aria-hidden />
+              </button>
+            </div>
+            <div className="min-h-[300px] flex-1 overflow-auto bg-slate-100 p-4">
+              {previewDoc.file_type.toLowerCase().includes("pdf") ? (
+                <iframe
+                  key={previewDoc.id}
+                  src={getFileUrl(previewDoc.id)}
+                  title={`Preview ${previewDoc.original_filename}`}
+                  className="h-[65vh] w-full rounded-lg border border-slate-200 bg-white"
+                />
+              ) : previewDoc.file_type.toLowerCase().includes("tif") ? (
+                // Browsers can't render TIFF directly — show the rendered page image instead.
+                <img
+                  src={getOriginalImageUrl(previewDoc.id, 1)}
+                  alt={`Uploaded document ${previewDoc.original_filename}`}
+                  className="mx-auto max-h-[65vh] w-auto rounded-lg border border-slate-200 bg-white object-contain"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).style.display = "none";
+                  }}
+                />
+              ) : (
+                <img
+                  src={getFileUrl(previewDoc.id)}
+                  alt={`Uploaded document ${previewDoc.original_filename}`}
+                  className="mx-auto max-h-[65vh] w-auto rounded-lg border border-slate-200 bg-white object-contain"
+                  onError={(e) => {
+                    // Fall back to the rendered page image if the raw file can't display.
+                    const img = e.currentTarget as HTMLImageElement;
+                    if (!img.dataset.fallback) {
+                      img.dataset.fallback = "1";
+                      img.src = getOriginalImageUrl(previewDoc.id, 1);
+                    }
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );
