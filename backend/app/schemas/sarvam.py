@@ -58,7 +58,7 @@ class GeminiField(BaseModel):
 
 
 class DocumentTypeInfo(BaseModel):
-    value: str = Field(description="RTC | MUTATION | SURVEY_SKETCH | UNKNOWN")
+    value: str = Field(description="RTC | MUTATION | SURVEY_SKETCH | SALE_DEED | UNKNOWN")
     confidence: float = Field(ge=0, le=1)
 
 

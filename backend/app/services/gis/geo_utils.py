@@ -77,6 +77,15 @@ def compare_owner(document: Optional[str], cadastral: Optional[str]) -> Tuple[st
             return "POSSIBLE_MATCH", nd, nc
     except Exception:
         pass
+        
+    # Phonetic Match via Soundex (helps with transliteration errors)
+    try:
+        import jellyfish
+        if nd and nc and jellyfish.soundex(nd) == jellyfish.soundex(nc):
+            return "PHONETIC_MATCH", nd, nc
+    except ImportError:
+        pass
+    
     return "MISMATCH", nd, nc
 
 

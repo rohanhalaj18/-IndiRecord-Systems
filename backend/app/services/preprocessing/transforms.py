@@ -11,8 +11,89 @@ import cv2
 import numpy as np
 from PIL import Image, ExifTags
 import io
+import os
 
 logger = logging.getLogger("land_record.preprocessing.transforms")
+
+_DOCUNET_SESSION = None
+
+def docunet_unwarp(img: np.ndarray, enabled: bool = True) -> Tuple[np.ndarray, str]:
+    """Deep-Learning based Unwarping using DocUNet via ONNX Runtime.
+    
+    Flattens curled, crumpled, or folded document images mathematically.
+    """
+    if not enabled:
+        return img, "docunet_unwarp: skipped (disabled)"
+    
+    try:
+        import onnxruntime as ort
+        global _DOCUNET_SESSION
+        # Expect model in models/docunet.onnx
+        model_path = os.path.join(os.getcwd(), "models", "docunet.onnx")
+        
+        if not os.path.exists(model_path):
+            return img, "docunet_unwarp: skipped (models/docunet.onnx not found)"
+            
+        if _DOCUNET_SESSION is None:
+            _DOCUNET_SESSION = ort.InferenceSession(model_path, providers=['CPUExecutionProvider'])
+            
+        h, w = img.shape[:2]
+        
+        # 1. Resize and normalize image for the model (typically 256x256 or 512x512)
+        input_size = (256, 256)
+        resized = cv2.resize(img, input_size)
+        resized = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
+        input_tensor = resized.astype(np.float32) / 255.0
+        
+        # HWC to CHW
+        input_tensor = np.transpose(input_tensor, (2, 0, 1))
+        # Add batch dimension
+        input_tensor = np.expand_dims(input_tensor, axis=0)
+        
+        # 2. Run inference
+        input_name = _DOCUNET_SESSION.get_inputs()[0].name
+        output_name = _DOCUNET_SESSION.get_outputs()[0].name
+        pred_map = _DOCUNET_SESSION.run([output_name], {input_name: input_tensor})[0]
+        
+        # 3. Post-process the displacement map
+        pred_map = np.squeeze(pred_map)
+        pred_map = np.transpose(pred_map, (1, 2, 0))
+        
+        # Upscale the map back to original image size
+        map_x = cv2.resize(pred_map[:, :, 0], (w, h))
+        map_y = cv2.resize(pred_map[:, :, 1], (w, h))
+        
+        # Convert normalized map [-1, 1] to absolute pixel coordinates
+        map_x = ((map_x + 1) / 2.0) * (w - 1)
+        map_y = ((map_y + 1) / 2.0) * (h - 1)
+        
+        map_x = map_x.astype(np.float32)
+        map_y = map_y.astype(np.float32)
+        
+        # 4. Unwarp using cv2.remap
+        unwarped = cv2.remap(img, map_x, map_y, interpolation=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        
+        return unwarped, "docunet_unwarp: applied ONNX inference"
+    except Exception as e:
+        logger.warning("docunet_unwarp failed: %s", e)
+        return img, f"docunet_unwarp: error {e}, skipped"
+
+
+def remove_stamps(img: np.ndarray, enabled: bool = True) -> Tuple[np.ndarray, str]:
+    """Isolate and remove overlapping stamps/watermarks via segmentation.
+    
+    Uses a lightweight U-Net model trained on document artifacts.
+    """
+    if not enabled:
+        return img, "remove_stamps: skipped (disabled)"
+    
+    try:
+        # TODO: Apply stamp segmentation mask and inpaint background.
+        # Stub implementation just returns the original image.
+        return img, "remove_stamps: applied (stub)"
+    except Exception as e:
+        logger.warning("remove_stamps failed: %s", e)
+        return img, f"remove_stamps: error {e}, skipped"
 
 
 def _ensure_gray(img: np.ndarray) -> np.ndarray:

@@ -23,7 +23,7 @@ from app.services.preprocessing.analyzer import (
 )
 from app.services.preprocessing.scorer import score_variant, select_best_variant
 from app.services.preprocessing.variants import generate_variants
-from app.services.preprocessing.transforms import correct_orientation, deskew, remove_borders, remove_speckle
+from app.services.preprocessing.transforms import correct_orientation, deskew, remove_borders, remove_speckle, docunet_unwarp, remove_stamps
 from app.utils.storage import get_storage
 
 logger = logging.getLogger("land_record.preprocessing.adaptive")
@@ -113,6 +113,21 @@ def adaptive_preprocess_single_image(
         logs.append(msg)
     except Exception as e:
         logs.append(f"orientation: error {e}")
+
+    # DocUNet Unwarp
+    try:
+        base, msg = docunet_unwarp(base)
+        logs.append(msg)
+    except Exception as e:
+        logs.append(f"docunet_unwarp: error {e}")
+
+    # Stamp Removal
+    try:
+        base, msg = remove_stamps(base)
+        logs.append(msg)
+    except Exception as e:
+        logs.append(f"remove_stamps: error {e}")
+
 
     # Deskew - conservative
     try:

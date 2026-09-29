@@ -23,7 +23,7 @@ def _build_system_prompt() -> str:
         "You are a land-record document-understanding engine.\n"
         "You will be given RAW OCR output from Sarvam OCR (pages, blocks, text).\n"
         "Your responsibilities:\n"
-        "1. Identify document_type: RTC, MUTATION, SURVEY_SKETCH, or UNKNOWN.\n"
+        "1. Identify document_type: RTC, MUTATION, SURVEY_SKETCH, SALE_DEED, or UNKNOWN.\n"
         "2. Understand document structure.\n"
         "3. Map OCR text to semantic fields (depending on document_type).\n"
         "4. Extract field values ONLY if present in OCR text.\n"
@@ -66,7 +66,7 @@ def _build_user_prompt(ocr_result: Dict[str, Any]) -> str:
         f"Concatenated text:\n{ocr_text}\n\n"
         "Task: Return STRICT JSON conforming to this schema:\n"
         "{\n"
-        '  "document_type": {"value": "RTC|MUTATION|SURVEY_SKETCH|UNKNOWN", "confidence": 0.0-1.0},\n'
+        '  "document_type": {"value": "RTC|MUTATION|SURVEY_SKETCH|SALE_DEED|UNKNOWN", "confidence": 0.0-1.0},\n'
         '  "fields": [ {"name","value","confidence","status","page","evidence","source_block_ids","unit"?} ],\n'
         '  "additional_fields": [ same shape for fields not in predefined list ],\n'
         '  "warnings": [string]\n'
@@ -75,6 +75,7 @@ def _build_user_prompt(ocr_result: Dict[str, Any]) -> str:
         "- RTC: owner_name, survey_number, khata_number, village, hobli, taluk, district, state, area (with unit), land_type, tenancy, cultivation_details, mutation_reference, document_number\n"
         "- MUTATION: mutation_number, mutation_date, survey_number, previous_owner, new_owner, transaction_type, reason, village, taluk, district, area, related_document_number\n"
         "- SURVEY_SKETCH: survey_number, subdivision_number, village, taluk, district, neighboring_survey_numbers, dimensions, area, parcel_identifiers\n"
+        "- SALE_DEED: vendor_name, purchaser_name, sale_consideration_amount, survey_number, cts_number, area, village, taluk, district, schedule_boundaries, execution_date, document_number\n"
         "Status values: EXTRACTED | UNCERTAIN | UNREADABLE | AMBIGUOUS | MISSING\n"
         "If field does not exist → value null, confidence 0, status MISSING or UNCERTAIN, evidence null, page null, source_block_ids []\n"
         "Return ONLY JSON, no markdown."
@@ -82,13 +83,62 @@ def _build_user_prompt(ocr_result: Dict[str, Any]) -> str:
 
 
 _GEMINI_SCHEMA_HINT = {
-    "type": "object",
+    "type": "OBJECT",
     "properties": {
-        "document_type": {"type": "object", "properties": {"value": {"type": "string"}, "confidence": {"type": "number"}}, "required": ["value", "confidence"]},
-        "fields": {"type": "array"},
-        "additional_fields": {"type": "array"},
-        "warnings": {"type": "array"},
+        "document_type": {
+            "type": "OBJECT",
+            "properties": {
+                "value": {"type": "STRING"},
+                "confidence": {"type": "NUMBER"}
+            },
+            "required": ["value", "confidence"]
+        },
+        "fields": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "name": {"type": "STRING"},
+                    "value": {"type": "STRING", "nullable": True},
+                    "confidence": {"type": "NUMBER"},
+                    "status": {"type": "STRING"},
+                    "page": {"type": "INTEGER", "nullable": True},
+                    "evidence": {"type": "STRING", "nullable": True},
+                    "source_block_ids": {
+                        "type": "ARRAY",
+                        "items": {"type": "STRING"}
+                    },
+                    "unit": {"type": "STRING", "nullable": True}
+                },
+                "required": ["name", "confidence", "status", "source_block_ids"]
+            }
+        },
+        "additional_fields": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "name": {"type": "STRING"},
+                    "value": {"type": "STRING", "nullable": True},
+                    "confidence": {"type": "NUMBER"},
+                    "status": {"type": "STRING"},
+                    "page": {"type": "INTEGER", "nullable": True},
+                    "evidence": {"type": "STRING", "nullable": True},
+                    "source_block_ids": {
+                        "type": "ARRAY",
+                        "items": {"type": "STRING"}
+                    },
+                    "unit": {"type": "STRING", "nullable": True}
+                },
+                "required": ["name", "confidence", "status", "source_block_ids"]
+            }
+        },
+        "warnings": {
+            "type": "ARRAY",
+            "items": {"type": "STRING"}
+        }
     },
+    "required": ["document_type", "fields", "additional_fields", "warnings"]
 }
 
 
@@ -155,7 +205,11 @@ def _mock_gemini_extraction(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
     has_sketch = any(k in concatenated for k in ["survey sketch", "atlas", "pt sheet", "neighboring survey", "parcel id", "pt sheet"])
     has_rtc = any(k in concatenated for k in ["rtc", "pahani", "record of rights"])
     has_mutation = any(k in concatenated for k in ["mutation register", "mutation no", "mutation date", "previous owner", "new owner"])  # more specific than just "mutation"
-    if has_sketch and not has_rtc:
+    has_sale_deed = any(k in concatenated for k in ["deed of sale", "sale deed", "vendor", "purchaser", "absolute sale", "schedule property"])
+    if has_sale_deed:
+        dt_value = "SALE_DEED"
+        dt_conf = 0.95
+    elif has_sketch and not has_rtc:
         dt_value = "SURVEY_SKETCH"
         dt_conf = 0.90
     elif has_rtc:
@@ -237,6 +291,24 @@ def _mock_gemini_extraction(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
         for f in fields:
             if f["name"] == "area" and f["value"] is not None:
                 f["unit"] = area_unit or "acre"
+    elif dt_value == "SALE_DEED":
+        fields = [
+            extract_field("vendor_name", [r"between\s+(?:smt\.?|shri\.?)?\s*([A-Za-z][A-Za-z\s]{2,60})\s*,?\s*pan", r"vendor.*?([A-Za-z][A-Za-z\s\.]{2,60})"]),
+            extract_field("purchaser_name", [r"and\s+([A-Za-z][A-Za-z\s]{2,60})\s*,?\s*a\s*company", r"purchaser.*?([A-Za-z][A-Za-z\s\.]{2,60})"]),
+            extract_field("sale_consideration_amount", [r"\brs\.?\s*([0-9,]+(?:/-)?)", r"rupees\s*([A-Za-z\s]+only)"]),
+            extract_field("survey_number", [r"sy\.?no\.?\s*([0-9/A-Za-z\s&]+?)\s*,?\s*corresponding", r"r\.?\s*s\.?\s*no\.?\s*([0-9/A-Za-z\s&]+?)\s*,?\s*non\s*agricultural", r"sy\.?no\.?\s*([0-9/]+[A-Za-z]*)", r"r\.?\s*s\.?\s*no\.?\s*([0-9/]+[A-Za-z]*)"]),
+            extract_field("cts_number", [r"cts\s*no\.?\s*([0-9/A-Za-z]+)"]),
+            extract_field("village", [r"situated\s*at.*?(?:boundary|boundry),\s*([A-Za-z]+)", r"situated\s*at\s*.*?,\s*([A-Za-z]+)\s*,\s*[A-Za-z]+"]),
+            extract_field("taluk", [r"taluk\s*:\s*([A-Za-z][A-Za-z\s]{2,40})", r"situated\s*at.*?(?:boundary|boundry),\s*[A-Za-z]+\s*,\s*([A-Za-z]+)"]),
+            extract_field("district", [r"district\s*:\s*([A-Za-z][A-Za-z\s]{2,40})", r"situated\s*at.*?(?:boundary|boundry),\s*[A-Za-z]+\s*,\s*[A-Za-z]+\s*,\s*([A-Za-z]+)", r"(belagavi|belgaum)"]),
+            extract_field("area", [r"admeasuring\s*([0-9A-Za-z\s]+?)\s*corresponding", r"measuring\s*([0-9\s/A-Za-z\.]+?)\s*,?\s*situated", r"admeasuring\s*([0-9\s]+(?:guntas?|annas?|sq\.?\s*yds\.?|acres?|sq\.?\s*ft\.?)[A-Za-z0-9\s/]+)"], area_transform),
+            extract_field("schedule_boundaries", [r"(to\s*the\s*east[\s\S]*?to\s*the\s*south[^\n]*)", r"(to\s*the\s*east.*?to\s*the\s*south.*?(?:\n|$))"]),
+            extract_field("document_number", [r"document\s*no\.?\s*([A-Za-z0-9\/\-]+)"]),
+            extract_field("execution_date", [r"executed\s*on\s*this\s*the\s*(\d{1,2}(?:st|nd|rd|th)?\s*day\s*of\s*(?:the\s*)?[A-Za-z]+\s*(?:month\s*of\s*(?:the\s*)?year\s*)?\d{4})", r"executed\s*on\s*this\s*the\s*(\d{1,2}(?:st|nd|rd|th)?\s*day\s*of\s*[A-Za-z]+\s*\d{4})"]),
+        ]
+        for f in fields:
+            if f["name"] == "area" and f["value"] is not None:
+                f["unit"] = area_unit or "sq_yds"
     else:  # UNKNOWN — still try generic extraction
         fields = [
             extract_field("owner_name", [r"owner\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
@@ -305,6 +377,7 @@ async def call_gemini(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
         system_instruction=_build_system_prompt(),
         generation_config={
             "response_mime_type": "application/json",
+            "response_schema": _GEMINI_SCHEMA_HINT,
             "temperature": 0.1,
             "max_output_tokens": settings.gemini_max_output_tokens,
         },
