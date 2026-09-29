@@ -14,7 +14,7 @@ export function PipelineOverview({ currentStage = 0 }: { currentStage?: number }
     <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
       <h2 className="text-sm font-semibold text-slate-900">Pipeline Progress</h2>
       <p className="mt-1 text-xs text-slate-500">
-        Incremental stages — each independently testable. Only Stage 0 is implemented.
+        Incremental stages — each independently testable. Upload, preprocessing, triage, OCR and extraction are live; validation and review are next.
       </p>
       <div className="mt-6 flex flex-wrap gap-2">
         {stages.map((s) => {

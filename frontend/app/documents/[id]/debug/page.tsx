@@ -114,9 +114,25 @@ export default function DebugPage() {
   return (
     <AppShell active="Upload" mainClassName="flex-1 p-6 lg:p-8">
           <div className="mb-6">
-            <Link href={`/documents/${id}`} className="text-xs text-slate-500 hover:text-slate-700">
-              ← Back to document
-            </Link>
+            <nav aria-label="Breadcrumb">
+              <ol className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                <li>
+                  <Link href="/documents" className="hover:text-slate-700 hover:underline">
+                    Documents
+                  </Link>
+                </li>
+                <li aria-hidden className="text-slate-300">/</li>
+                <li className="min-w-0">
+                  <Link href={`/documents/${id}`} className="hover:text-slate-700 hover:underline">
+                    {doc?.original_filename || "Document"}
+                  </Link>
+                </li>
+                <li aria-hidden className="text-slate-300">/</li>
+                <li aria-current="page" className="font-medium text-slate-700">
+                  Preprocessing debug
+                </li>
+              </ol>
+            </nav>
             <h1 className="mt-1 text-xl font-semibold">Preprocessing Debug — {doc?.original_filename}</h1>
             <p className="mt-1 font-mono text-xs text-slate-500">
               ID: {id} · Profile: {debug.profile} · {debug.pages_processed} page(s) · {debug.elapsed_seconds}s
