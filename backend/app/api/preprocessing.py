@@ -70,6 +70,12 @@ async def get_original_file(document_id: str):
     }
     media_type = mime_map.get(doc.file_type, "application/octet-stream")
 
+    # Serve inline so browsers preview (iframe/img) instead of downloading.
+    # FileResponse with `filename=` defaults to `attachment`, which forces
+    # download and leaves the in-app preview blank.
+    safe_filename = doc.original_filename.replace('"', "")
+    inline_headers = {"Content-Disposition": f'inline; filename="{safe_filename}"'}
+
     # Need to return FileResponse; storage path is absolute via LocalStorage
     storage_impl = get_storage()
     # Access private _full to get absolute path for FileResponse
@@ -83,13 +89,13 @@ async def get_original_file(document_id: str):
         tmp = NamedTemporaryFile(delete=False, suffix=doc.file_type)
         tmp.write(data)
         tmp.close()
-        return FileResponse(tmp.name, media_type=media_type, filename=doc.original_filename)
+        return FileResponse(tmp.name, media_type=media_type, headers=inline_headers)
 
     if not abs_path.exists():
         raise HTTPException(status_code=404, detail="File not found on disk")
 
     return FileResponse(
-        str(abs_path), media_type=media_type, filename=doc.original_filename
+        str(abs_path), media_type=media_type, headers=inline_headers
     )
 
 
@@ -99,7 +105,7 @@ async def get_original_file(document_id: str):
     description="variant: original | processed | grayscale | contrast | light_denoise | adaptive_threshold | illumination | debug, page: 1-indexed",
 )
 async def get_page_image(document_id: str, variant: str, page: int):
-    allowed = {"original", "processed", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination"}
+    allowed = {"original", "processed", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination", "sauvola", "shadow_removed", "histogram_stretch", "faded_enhance"}
     # Also allow debug prefix
     if variant.startswith("debug_"):
         variant = variant[6:]

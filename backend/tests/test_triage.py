@@ -154,10 +154,10 @@ def test_triage_handwriting_vs_printed():
     # At least not equal? Handwritten-like should be not extremely low
     # Due to heuristic variance, we check that both are in range and recommended reflects it
     assert r2["handwriting_probability"] > 0.3  # handwritten-like should be >0.3
-    # Recommended should follow prob (threshold 0.75 after fix)
-    if r2["handwriting_probability"] > 0.75:
+    # Recommended should follow prob (threshold 0.60 with ML hybrid)
+    if r2["handwriting_probability"] > 0.60:
         assert r2["recommended_ocr"] == "handwritten"
-    if r1["handwriting_probability"] < 0.4 and r1["language"] == "en":
+    if r1["handwriting_probability"] < 0.60 and r1["language"] == "en":
         assert r1["recommended_ocr"] == "printed"
 
 
@@ -188,8 +188,8 @@ def test_triage_uses_recommended_logic():
     # kn language with high handwriting should give handwritten, kn with low hw should give regional
     doc_kn = _upload("a_kn.png", _make_handwritten_like_bytes(), "image/png")
     r = client.post(f"{settings.api_v1_prefix}/documents/{doc_kn}/triage").json()
-    # kn + hw high -> handwritten takes precedence (threshold 0.75)
-    if r["handwriting_probability"] > 0.75:
+    # kn + hw high -> handwritten takes precedence (threshold 0.60 with ML hybrid)
+    if r["handwriting_probability"] > 0.60:
         assert r["recommended_ocr"] == "handwritten"
     else:
         # kn even with low hw -> regional
@@ -199,11 +199,12 @@ def test_triage_uses_recommended_logic():
     doc_en = _upload("b_en.png", _make_image_bytes(noise=False), "image/png")
     # Force en by using id that hashes to en? Our earlier hash: we need to find an id that gives en
     # Instead just check that if language en and hw low, recommended is printed
-    # We can re-run triage and check logic: if language en and hw <0.75 -> printed
+    # We can re-run triage and check logic: if language en and hw <0.60 -> printed
     # But our deterministic hash may give kn/hi for some ids, so we test the logic function directly
     from app.services.triage.service import _recommend_ocr
     assert _recommend_ocr(0.8, "en") == "handwritten"
-    assert _recommend_ocr(0.7, "en") == "printed"  # 0.7 now below 0.75
+    assert _recommend_ocr(0.65, "en") == "handwritten"  # 0.65 above 0.60
+    assert _recommend_ocr(0.59, "en") == "printed"  # 0.59 below 0.60
     assert _recommend_ocr(0.2, "kn") == "regional"
     assert _recommend_ocr(0.2, "en") == "printed"
 

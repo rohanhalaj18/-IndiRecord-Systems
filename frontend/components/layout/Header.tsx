@@ -30,22 +30,24 @@ export function Header({
           <List size={20} weight="bold" aria-hidden />
         </button>
       )}
-      {/* Search */}
-      <div className="relative w-full max-w-xl">
-        <MagnifyingGlass
-          size={18}
-          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-          aria-hidden
-        />
-        <input
-          type="search"
-          value={searchValue}
-          onChange={(e) => onSearchChange?.(e.target.value)}
-          placeholder={searchPlaceholder}
-          aria-label="Search documents"
-          className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-        />
-      </div>
+      {/* Search — only rendered on pages that wire up filtering */}
+      {onSearchChange && (
+        <div className="relative w-full max-w-xl">
+          <MagnifyingGlass
+            size={18}
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={searchValue}
+            onChange={(e) => onSearchChange?.(e.target.value)}
+            placeholder={searchPlaceholder}
+            aria-label="Search documents"
+            className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+          />
+        </div>
+      )}
     </header>
   );
 }

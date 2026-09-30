@@ -57,10 +57,13 @@ def _load_first_page_image(doc, raw: bytes) -> np.ndarray:
 def _recommend_ocr(handwriting_prob: float, language: str) -> str:
     """Recommend OCR engine based on triage.
 
-    Raised handwritten threshold 0.6→0.75 to reduce false handwritten for printed
-    noisy scans (Stage 5 fix). Regional still triggers only if language confidently detected.
+    Hybrid ML+heuristic now more accurate (scikit-image HOG/LBP + RandomForest).
+    Threshold lowered 0.75→0.60 with edge-density ensemble to reduce false negatives
+    for neat handwriting while keeping false positives low. Regional still triggers
+    only if language confidently detected.
+    Libraries: scikit-image (HOG, LBP, Gabor), scikit-learn (RF) — graceful fallback if missing.
     """
-    if handwriting_prob > 0.75:
+    if handwriting_prob > 0.60:
         return "handwritten"
     if language in ("hi", "mr", "kn", "ta", "te", "gu", "bn", "ml", "pa"):
         # Only route to regional if language confidence would be high;

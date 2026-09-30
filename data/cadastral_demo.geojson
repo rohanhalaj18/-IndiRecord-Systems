@@ -1,0 +1,150 @@
+{
+  "type": "FeatureCollection",
+  "name": "Demo Cadastral Parcels — Synthetic, not government records",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "parcel_id": "P001",
+        "survey_number": "123/4A",
+        "village": "Example Village",
+        "taluk": "Example Taluk",
+        "district": "Example District",
+        "owner_name": "Example Owner",
+        "area": {"value": 2.47, "unit": "acre"}
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [77.5901, 15.3401],
+            [77.5912, 15.3401],
+            [77.5912, 15.3412],
+            [77.5901, 15.3412],
+            [77.5901, 15.3401]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "parcel_id": "P002",
+        "survey_number": "45/2B",
+        "village": "Sindhanur",
+        "taluk": "Sindhanur",
+        "district": "Raichur",
+        "owner_name": "Ramesh Kumar",
+        "area": {"value": 1.8, "unit": "acre"}
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [76.755, 15.78],
+            [76.7565, 15.78],
+            [76.7565, 15.7815],
+            [76.755, 15.7815],
+            [76.755, 15.78]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "parcel_id": "P003",
+        "survey_number": "78/1",
+        "village": "Hosapete",
+        "taluk": "Hosapete",
+        "district": "Vijayanagara",
+        "owner_name": "Lakshmi Devi",
+        "area": {"value": 3.2, "unit": "acre"}
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [76.385, 15.27],
+            [76.3865, 15.27],
+            [76.3865, 15.2715],
+            [76.385, 15.2715],
+            [76.385, 15.27]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "parcel_id": "P004",
+        "survey_number": "101/5C",
+        "village": "Ballari",
+        "taluk": "Ballari",
+        "district": "Ballari",
+        "owner_name": "Amit Sharma",
+        "area": {"value": 5.0, "unit": "acre"}
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [76.93, 15.15],
+            [76.932, 15.15],
+            [76.932, 15.152],
+            [76.93, 15.152],
+            [76.93, 15.15]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "parcel_id": "P005",
+        "survey_number": "12/3",
+        "village": "Koppal",
+        "taluk": "Koppal",
+        "district": "Koppal",
+        "owner_name": "Suresh Patel",
+        "area": {"value": 0.95, "unit": "acre"}
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [76.15, 15.35],
+            [76.1512, 15.35],
+            [76.1512, 15.3512],
+            [76.15, 15.3512],
+            [76.15, 15.35]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "parcel_id": "P006",
+        "survey_number": "200/1A",
+        "village": "Example Village",
+        "taluk": "Example Taluk",
+        "district": "Example District",
+        "owner_name": "Geetha Rao",
+        "area": {"value": 2.5, "unit": "hectare"}
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [77.592, 15.342],
+            [77.5935, 15.342],
+            [77.5935, 15.3435],
+            [77.592, 15.3435],
+            [77.592, 15.342]
+          ]
+        ]
+      }
+    }
+  ]
+}

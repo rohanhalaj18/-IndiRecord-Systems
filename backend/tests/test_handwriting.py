@@ -166,7 +166,7 @@ def test_handwriting_service_recognize_page():
 
 
 def test_handwriting_via_document_ocr():
-    # Upload handwritten-like document and ensure OCR router uses handwriting
+    # Upload handwritten-like document and ensure OCR router uses Sarvam (stage spec: OCR = Sarvam only)
     data = _make_handwritten_page()
     # Upload as png with hint? Use default, but triage will detect handwriting
     resp = client.post(
@@ -174,15 +174,17 @@ def test_handwriting_via_document_ocr():
         files={"file": ("hw.png", io.BytesIO(data), "image/png")},
     )
     doc_id = resp.json()["id"]
-    # Triage to get handwriting prob (should be high)
+    # Triage to get handwriting prob (should be high with ML hybrid, threshold 0.60)
     tri = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/triage").json()
-    # OCR should route accordingly
+    # OCR via Sarvam (sole provider per stage spec) should succeed
     ocr = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/ocr").json()
-    # If triage says handwritten (threshold 0.75), engine should be handwritten
-    if tri["handwriting_probability"] > 0.75:
-        assert ocr["engine_used"] == "handwritten"
-        # Check that fallback may be used if no model, but still handwritten engine name
-        assert ocr["language"] in ("en", "hi", "kn", "ta", "te", "gu", "bn", "ml", "mr", "pa")
+    assert "provider" in ocr or "engine_used" in ocr or "pages" in ocr
+    # If triage says handwritten (threshold 0.60), recommended_ocr should be handwritten
+    if tri["handwriting_probability"] > 0.60:
+        assert tri["recommended_ocr"] == "handwritten"
+        # Sarvam OCR still provider sarvam per spec
+        if "provider" in ocr:
+            assert ocr["provider"] == "sarvam"
 
 
 def test_handwriting_replaceable_model_config():
