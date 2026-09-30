@@ -29,7 +29,16 @@ export async function listDocuments(): Promise<DocumentListResponse> {
 
 export async function getDocument(id: string): Promise<Document> {
   const res = await fetch(`${API_BASE}/api/documents/${id}`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Failed to fetch document ${id}`);
+  if (!res.ok) {
+    let detail = `Failed to fetch document ${id}`;
+    try {
+      const err = await res.json();
+      if (err.detail) detail = err.detail;
+    } catch {}
+    const e = new Error(`${detail} (status ${res.status})`) as Error & { status?: number };
+    e.status = res.status;
+    throw e;
+  }
   return res.json();
 }
 
@@ -349,12 +358,16 @@ export async function getPipelineStatus(id: string): Promise<PipelineStatus> {
   const res = await fetch(`${API_BASE}/api/documents/${id}/pipeline/status`, { cache: "no-store" });
   if (!res.ok) {
     const text = await res.text();
+    let detail = `Pipeline status failed: ${res.status}`;
     try {
       const err = JSON.parse(text);
-      throw new Error(err.detail || `Pipeline status failed: ${res.status}`);
+      if (err.detail) detail = err.detail;
     } catch {
-      throw new Error(`Pipeline status failed: ${res.status} ${text}`);
+      if (text) detail = `${detail} ${text}`;
     }
+    const e = new Error(detail) as Error & { status?: number };
+    e.status = res.status;
+    throw e;
   }
   return res.json();
 }

@@ -353,10 +353,10 @@ async def call_gemini(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
     Returns dict with document_type, fields, additional_fields, warnings.
     """
     import os
-    is_test = bool(os.getenv("PYTEST_CURRENT_TEST"))
+    is_test = bool(os.getenv("PYTEST_CURRENT_TEST")) or settings.sarvam_use_mock
     if not settings.gemini_api_key:
         if is_test:
-            logger.info("GEMINI_API_KEY not set in test mode — using deterministic anti-hallucination mock")
+            logger.info("GEMINI_API_KEY not set in mock mode — using deterministic anti-hallucination mock")
             return _mock_gemini_extraction(ocr_result)
         logger.error("GEMINI_API_KEY not set — cannot call Gemini. Set it in .env")
         raise RuntimeError("GEMINI_API_KEY not configured. Set a valid Google Gemini API key (starts with AIza...) in .env")

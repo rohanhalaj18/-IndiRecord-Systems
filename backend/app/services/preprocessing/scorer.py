@@ -46,12 +46,17 @@ def _score_sharpness(gray: np.ndarray) -> float:
 
 def _score_black_white_balance(gray: np.ndarray, is_binary: bool = False) -> float:
     """Penalize excessive black/white (destroyed information)."""
-    hist = cv2.calcHist([gray], [0], None, [256], [0, 256])
+    # Guard degenerate inputs (0-d / empty) — calcHist shape varies and
+    # hist[0][0] raises "invalid index to scalar variable" on 1D hists.
+    if gray is None or not isinstance(gray, np.ndarray) or gray.size == 0 or gray.ndim < 2:
+        return 0.5
+    gray = np.ascontiguousarray(gray)
+    hist = cv2.calcHist([gray], [0], None, [256], [0, 256]).ravel()
     total = gray.size
     # For binary, check extremes
     if is_binary:
-        black = float(hist[0][0]) / total  # 0
-        white = float(hist[255][0]) / total
+        black = float(hist[0]) / total  # 0
+        white = float(hist[255]) / total
         # Ideal: 5-30% black, rest white, not 90% white or 50% black
         if black < 0.02 or black > 0.4:
             return 0.4
@@ -179,6 +184,10 @@ def score_variant(image: np.ndarray, variant_name: str) -> Dict:
 
     Returns dict with score, breakdown, is_binary flag.
     """
+    # Reject degenerate inputs early (0-d / empty) instead of crashing deep
+    # in histogram / Laplacian calls with cryptic scalar-index errors.
+    if image is None or not isinstance(image, np.ndarray) or image.size == 0 or image.ndim < 2:
+        raise ValueError(f"invalid image shape {getattr(image, 'shape', None)}")
     is_binary = False
     # Detect if binary: unique values <=2 and extremes
     try:
@@ -187,9 +196,9 @@ def score_variant(image: np.ndarray, variant_name: str) -> Dict:
             is_binary = True
         # Also check if grayscale but binary-like (mostly 0/255)
         if len(image.shape) == 2:
-            hist = cv2.calcHist([image], [0], None, [256], [0, 256])
+            hist = cv2.calcHist([image], [0], None, [256], [0, 256]).ravel()
             total = image.size
-            extreme = (hist[0][0] + hist[255][0]) / total
+            extreme = (hist[0] + hist[255]) / total
             if extreme > 0.85 and len(uniq) < 30:
                 is_binary = True
     except Exception:

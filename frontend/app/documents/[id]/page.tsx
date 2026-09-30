@@ -132,7 +132,13 @@ export default function DocumentDetailPage() {
       try { setExtraction(await getExtraction(id)); } catch {}
       try { setPipelineStatus(await getPipelineStatus(id)); } catch {}
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      const status = (e as { status?: number })?.status;
+      if (status === 404 || /404|not found/i.test(msg)) {
+        setError("Document not found on the server — it was uploaded while the database was unreachable (in-memory only) and a restart wiped it. Please re-upload the document.");
+      } else {
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -267,7 +273,7 @@ export default function DocumentDetailPage() {
   }
   if (error || !doc) {
     return (
-      <AppShell mainClassName="flex-1 p-8"><div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error || "Not found"}</div><Link href="/documents" className="mt-4 inline-block text-sm text-slate-600 hover:text-slate-900">← Back to documents</Link></AppShell>
+      <AppShell mainClassName="flex-1 p-8"><div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error || "Not found"}</div><div className="mt-4 flex gap-4 text-sm"><Link href="/documents" className="text-slate-600 hover:text-slate-900">← Back to documents</Link><Link href="/upload" className="font-medium text-slate-900 hover:underline">Re-upload →</Link></div></AppShell>
     );
   }
 
