@@ -77,7 +77,7 @@ export function PipelineProgress({ status, autoRunning, onRunPipeline }: Props) 
               </div>
               <p className="mt-1 text-xs text-slate-500">{s.desc}</p>
               {isActive && <p className="mt-2 text-xs font-medium text-violet-600">Running…</p>}
-              {isErr && <p className="mt-2 text-xs text-red-600 break-words">{st.error}</p>}
+              {isErr && <p className="mt-2 text-xs text-red-600 break-words">{st?.error}</p>}
             </div>
           );
         })}

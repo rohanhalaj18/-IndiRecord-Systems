@@ -23,16 +23,19 @@ const nav = [
 export function Sidebar({
   active,
   collapsed = false,
+  forceVisible = false,
 }: {
   active?: string;
   collapsed?: boolean;
+  /** Render even below the lg breakpoint (used by the mobile drawer). */
+  forceVisible?: boolean;
 }) {
   const pathname = usePathname();
   return (
     <aside
-      className={`sticky top-0 hidden h-screen shrink-0 flex-col self-start overflow-hidden bg-[#0d1f36] transition-[width] duration-300 ease-in-out lg:flex ${
-        collapsed ? "w-[76px]" : "w-60"
-      }`}
+      className={`sticky top-0 h-screen shrink-0 flex-col self-start overflow-hidden bg-[#0d1f36] transition-[width] duration-300 ease-in-out ${
+        forceVisible ? "flex" : "hidden lg:flex"
+      } ${collapsed ? "w-[76px]" : "w-60"}`}
     >
       {/* Brand */}
       <div className={`flex h-16 shrink-0 items-center gap-3 transition-all duration-300 ${collapsed ? "justify-center px-0" : "px-5"}`}>

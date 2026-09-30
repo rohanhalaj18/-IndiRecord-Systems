@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowRight,
   CheckCircle,
   CircleNotch,
   Clock,
@@ -18,7 +17,7 @@ import type { Document } from "@/types";
 import { getFileUrl, getOriginalImageUrl } from "@/services/api";
 import { DocumentThumbnail } from "@/components/documents/DocumentThumbnail";
 
-function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
   const k = 1024;
   const sizes = ["B", "KB", "MB", "GB"];
@@ -26,7 +25,7 @@ function formatBytes(bytes: number): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-function formatDate(iso: string): string {
+export function formatDate(iso: string): string {
   try {
     const d = new Date(iso);
     const date = d.toLocaleDateString("en-GB", {
@@ -98,7 +97,7 @@ export function DocumentList({
 }: {
   documents: Document[];
   loading: boolean;
-  onDelete: (id: string) => void;
+  onDelete: (doc: Document) => void;
   deletingId?: string | null;
 }) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -135,15 +134,12 @@ export function DocumentList({
         </span>
         <div className="min-w-0">
           <h2 className="text-[15px] font-bold text-slate-900">Uploaded Documents</h2>
-          <p className="text-[13px] text-slate-500">Recently uploaded land record documents</p>
+          <p className="text-[13px] text-slate-500">
+            {documents.length === 0
+              ? "Recently uploaded land record documents"
+              : `${documents.length} document${documents.length === 1 ? "" : "s"}`}
+          </p>
         </div>
-        <Link
-          href="/documents"
-          className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-[#1a56db] hover:underline"
-        >
-          View All Documents
-          <ArrowRight size={16} weight="bold" aria-hidden />
-        </Link>
       </div>
 
       {documents.length === 0 ? (
@@ -239,7 +235,7 @@ export function DocumentList({
                               disabled={deletingId === doc.id}
                               onClick={() => {
                                 setOpenMenuId(null);
-                                onDelete(doc.id);
+                                onDelete(doc);
                               }}
                               className="flex w-full items-center gap-2 px-3 py-2 text-[13px] text-red-600 hover:bg-red-50 disabled:opacity-50"
                             >
@@ -286,7 +282,7 @@ export function DocumentList({
                   <button
                     type="button"
                     aria-label={`Delete ${doc.original_filename}`}
-                    onClick={() => onDelete(doc.id)}
+                    onClick={() => onDelete(doc)}
                     disabled={deletingId === doc.id}
                     className="rounded-md p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
                   >

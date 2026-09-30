@@ -48,7 +48,7 @@ export default function DashboardPage() {
                 Land Record Digitization
               </h1>
               <p className="mt-1 max-w-3xl text-sm text-slate-600">
-                AI-powered multimodal pipeline — Stage 1 upload is live. OCR, extraction and validation are next.
+                AI-powered multimodal pipeline — upload a document, then run preprocessing, triage, Sarvam OCR and Gemini extraction from its detail page.
               </p>
             </div>
             <Link
