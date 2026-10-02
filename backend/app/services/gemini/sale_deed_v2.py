@@ -106,18 +106,18 @@ SALE_DEED_V2_FIELDS: List[Dict[str, str]] = [
 
 SALE_DEED_V2_FIELD_NAMES = [f["name"] for f in SALE_DEED_V2_FIELDS]
 
-_PARTY_TITLE = r"(?:SMT|SHRI|Smt|Shri|Mr|Mrs|Dr)"
+_PARTY_TITLE = r"(?:SMT|SHRI|Smt|Shri|Mr|Mrs|Miss|Dr|M/S|M/s)"
 _PARTY_ENTRY_RE = re.compile(
     r"(?:^|\n)[ \t]*(?:\d{1,2}\s*[\.\]]\s*[\W_]{0,3})" + _PARTY_TITLE + r"\.?[ \t]*(?P<entry>.+?)"
-    r"(?=(?:\n[ \t]*\d{1,2}\s*[\.\]]\s*[\W_]{0,3}" + _PARTY_TITLE + r"\b)|\{Hereinafter|$)",
+    r"(?=(?:\n[ \t]*\d{1,2}\s*[\.\]]\s*[\W_]{0,3}" + _PARTY_TITLE + r"\b)|(?:\{?\s*Hereinafter)|$)",
     re.IGNORECASE | re.DOTALL,
 )
 _BETWEEN_RE = re.compile(
-    r"BETWEEN\s*:\s*(?P<body>.+?)\{\s*Hereinafter\s+referred\s+to\s+as\s+the\s+\"SELLERS",
+    r"\bBETWEE*N\s*:\s*(?P<body>.+?)(?:\{\s*)?Hereinafter\s*,?\s*(?:referred\s+to\s+as\s+the\s+[\"']?(?:SELLERS?|VENDORS?)|called\s+the\s+[\"']?(?:SELLERS?|VENDORS?))",
     re.IGNORECASE | re.DOTALL,
 )
 _PURCHASER_RE = re.compile(
-    r"AND\s*:\s*(?P<body>.+?)\{\s*Hereinafter\s+referred\s+to\s+as\s+the\s+\"PURCHASER",
+    r"\bAND\s*:\s*(?P<body>.+?)(?:\{\s*)?Hereinafter\s*,?\s*(?:(?:Jointly\s+)?referred\s+to\s+as\s+the\s+[\"']?(?:PURCHASERS?|BUYERS?)|called\s+the\s+[\"']?(?:PURCHASERS?|BUYERS?))",
     re.IGNORECASE | re.DOTALL,
 )
 _LOCATIONS_RE = re.compile(
@@ -127,7 +127,7 @@ _LOCATIONS_RE = re.compile(
     re.IGNORECASE,
 )
 _BOUNDARY_RE = re.compile(
-    r"To\s*the\s*East\s*:(?P<block>.+?To\s*the\s*South\s*:.*?)(?=\n\s*IN\s+WITNESS|\n\s*NOW\s+THIS|\Z)",
+    r"(?:To\s*the|Towards)\s*East\s*:(?P<block>.+?(?:To\s*the|Towards)\s*South\s*:.*?)(?=\n\s*(?:The\s+said|IN\s+WITNESS|NOW\s+THIS)|\Z)",
     re.IGNORECASE | re.DOTALL,
 )
 _AREA_RE = re.compile(
@@ -446,14 +446,14 @@ def extract_sale_deed_v2_fields(ocr_result: Dict[str, Any]) -> List[Dict[str, An
     fields.append(derived("schedule_boundaries", boundary_block))
     for name, direction in (("boundary_east", "East"), ("boundary_west", "West"),
                             ("boundary_north", "North"), ("boundary_south", "South")):
-        fields.append(add(name, r"To\s*the\s*" + direction + r"\s*:\s*([^\n]+)"))
+        fields.append(add(name, r"(?:To\s*the|Towards)\s*" + direction + r"\s*:\s*([^\n]+)"))
 
     fields.append(add("sale_consideration_amount", [
-        r"sale\s+consideration\s+of\s+Rs\s*\.?\s*([0-9][0-9,\.]*(?:\s*/\s*-)?)",
-        r"Rs\s*\.?\s*([0-9][0-9,]{3,}(?:\s*/\s*-)?)",
+        r"sale\s+consideration\s+of\s+R[s\.]*\.?\s*([0-9][0-9,\.]*(?:\s*/\s*-)?|\b[0-9][0-9,\.\=\-]*)",
+        r"R[s\.]*\.?\s*([0-9][0-9,]{3,}(?:\s*/\s*-)?)",
     ]))
     fields.append(add("sale_consideration_in_words", [
-        r"\(\s*Rupees\s+([A-Za-z][A-Za-z\s\-]{2,60}?)\s+only\s*\)",
+        r"[\[\(]\s*Rupees\s+([A-Za-z][A-Za-z\s\-]{2,60}?)\s+only\s*[\]\)]",
     ]))
 
     payment_table = re.search(r"(<table>.*?</table>)", text, re.IGNORECASE | re.DOTALL)

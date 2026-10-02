@@ -73,6 +73,25 @@ class SarvamOCRProvider(OCRProvider):
             return self._mock_response(pdf_or_image_bytes, mime_type)
 
         if not self.is_available():
+            try:
+                from app.services.ocr.rapidocr_provider import (
+                    is_rapidocr_available,
+                    run_rapidocr_on_pdf_bytes,
+                    run_rapidocr_on_image,
+                )
+                if is_rapidocr_available():
+                    logger.info("SARVAM_API_KEY not configured — using local RapidOCR engine")
+                    if mime_type == "application/pdf" or pdf_or_image_bytes[:4] == b"%PDF":
+                        return run_rapidocr_on_pdf_bytes(pdf_or_image_bytes, max_pages=settings.ocr_max_pages)
+                    else:
+                        blocks = run_rapidocr_on_image(pdf_or_image_bytes, page_number=1)
+                        return {
+                            "status": "success",
+                            "provider": "rapidocr",
+                            "pages": [{"page_number": 1, "blocks": blocks}],
+                        }
+            except Exception as e:
+                logger.warning("RapidOCR fallback check failed: %s", e)
             logger.error("SARVAM_API_KEY not set — cannot call Sarvam Document AI")
             raise RuntimeError("SARVAM_API_KEY not configured. Set it in .env to enable real OCR.")
 
@@ -185,6 +204,28 @@ class SarvamOCRProvider(OCRProvider):
                 mock = self._mock_response(pdf_or_image_bytes, mime_type)
                 mock["_sarvam_error"] = str(e)
                 return mock
+
+            # Seamless fallback to RapidOCR when Sarvam fails (e.g. 402 Insufficient Quota, 429, timeout)
+            try:
+                from app.services.ocr.rapidocr_provider import (
+                    is_rapidocr_available,
+                    run_rapidocr_on_pdf_bytes,
+                    run_rapidocr_on_image,
+                )
+                if is_rapidocr_available():
+                    logger.warning("Sarvam Document AI call failed (%s) — automatically falling back to local RapidOCR engine", e)
+                    if mime_type == "application/pdf" or pdf_or_image_bytes[:4] == b"%PDF":
+                        return run_rapidocr_on_pdf_bytes(pdf_or_image_bytes, max_pages=settings.ocr_max_pages)
+                    else:
+                        blocks = run_rapidocr_on_image(pdf_or_image_bytes, page_number=1)
+                        return {
+                            "status": "success",
+                            "provider": "rapidocr",
+                            "pages": [{"page_number": 1, "blocks": blocks}],
+                        }
+            except Exception as rapid_err:
+                logger.error("RapidOCR fallback also encountered error: %s", rapid_err)
+
             logger.exception("Sarvam Document AI failed: %s", e)
             raise
 

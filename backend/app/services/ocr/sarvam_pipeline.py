@@ -139,7 +139,7 @@ async def run_sarvam_ocr(document_id: str, force: bool = False) -> Dict:
     ocr_result = sarvam_provider.build_ocr_result(document_id, merged_raw, elapsed_seconds=elapsed)
 
     # Add extra metadata
-    ocr_result["provider"] = "sarvam"
+    ocr_result["provider"] = merged_raw.get("provider", "sarvam")
     ocr_result["language_hint"] = doc.file_type  # placeholder
     ocr_result["mime_type"] = payloads[0][0] if payloads else "unknown"
 

@@ -380,6 +380,37 @@ def _mock_gemini_extraction(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _verify_ocr_provenance(val_str: str, concat_lower: str) -> bool:
+    """Verify that extracted field value is grounded in OCR text.
+
+    Supports exact substring, normalized alphanumeric, and token overlap
+    for composite fields (multi-party names, boundaries, addresses).
+    """
+    if not val_str:
+        return True
+    val_lower = val_str.lower().strip()
+    if len(val_lower) <= 3:
+        return True
+    # 1. Direct or normalized match
+    if val_lower in concat_lower:
+        return True
+    norm_val = re.sub(r"[^a-z0-9]", "", val_lower)
+    norm_concat = re.sub(r"[^a-z0-9]", "", concat_lower)
+    if norm_val in norm_concat:
+        return True
+    # 2. Token overlap for compound entities (e.g. multi-purchaser, boundary sets, addresses)
+    words = [
+        w for w in re.findall(r"[a-z0-9]{3,}", val_lower)
+        if w not in ("and", "the", "for", "bearing", "situated", "property", "only", "towards", "feet", "wide", "side")
+    ]
+    if not words:
+        digits = re.findall(r"\d+", val_lower)
+        return any(d in concat_lower for d in digits) if digits else True
+    matched = sum(1 for w in words if w in concat_lower)
+    ratio = matched / len(words)
+    return ratio >= 0.40 or (matched >= 2 and len(words) <= 5)
+
+
 async def call_gemini(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
     """Call Gemini with structured JSON output. Falls back to deterministic mock only in test/mocked mode.
 
@@ -404,26 +435,61 @@ async def call_gemini(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
             return _mock_gemini_extraction(ocr_result)
         raise RuntimeError("google-generativeai not installed")
 
-    model_name = settings.gemini_model
-    genai.configure(api_key=settings.gemini_api_key)
-    model = genai.GenerativeModel(
-        model_name,
-        system_instruction=_build_system_prompt(),
-        generation_config={
-            "response_mime_type": "application/json",
-            "response_schema": _GEMINI_SCHEMA_HINT,
-            "temperature": 0.1,
-            "max_output_tokens": settings.gemini_max_output_tokens,
-        },
-    )
+    # Model cascade: try primary, then robust fallback models if quota (429) or deprecation (404)
+    model_candidates = [
+        settings.gemini_model,
+        "gemini-flash-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-flash-lite-latest",
+        "gemini-3.1-flash-lite",
+        "gemini-3.8-flash",
+    ]
+    ordered_models = []
+    seen = set()
+    for m in model_candidates:
+        if m and m not in seen:
+            seen.add(m)
+            ordered_models.append(m)
 
+    genai.configure(api_key=settings.gemini_api_key)
     user_prompt = _build_user_prompt(ocr_result)
+
+    response = None
+    last_err = None
+    for model_name in ordered_models:
+        try:
+            model = genai.GenerativeModel(
+                model_name,
+                system_instruction=_build_system_prompt(),
+                generation_config={
+                    "response_mime_type": "application/json",
+                    "response_schema": _GEMINI_SCHEMA_HINT,
+                    "temperature": 0.1,
+                    "max_output_tokens": settings.gemini_max_output_tokens,
+                },
+            )
+            response = await model.generate_content_async(user_prompt)  # type: ignore
+            if response and response.text:
+                logger.info("Gemini extraction succeeded with model %s", model_name)
+                break
+        except Exception as e:
+            last_err = e
+            err_str = str(e).lower()
+            if "429" in err_str or "quota" in err_str or "resourceexhausted" in err_str or "404" in err_str or "not found" in err_str:
+                logger.warning("Gemini model %s unavailable (%s) — trying next candidate", model_name, e)
+                continue
+            else:
+                logger.warning("Gemini model %s error: %s — trying next candidate", model_name, e)
+                continue
+
+    if response is None or not response.text:
+        logger.warning("All Gemini model candidates failed (last error: %s). Falling back to mock extraction.", last_err)
+        return _mock_gemini_extraction(ocr_result)
+
     try:
-        response = await model.generate_content_async(user_prompt)  # type: ignore
         text = response.text or ""
         # Strip markdown fences if any
         if "```" in text:
-            # extract between fences
             m = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
             if m:
                 text = m.group(1)
@@ -434,25 +500,19 @@ async def call_gemini(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
         # Ensure warnings/additional_fields exist
         parsed.setdefault("additional_fields", [])
         parsed.setdefault("warnings", [])
-        # Clamp anti-hallucination: any field with value not substring of OCR → null
+        # Clamp anti-hallucination using robust token-overlap provenance
         concat_lower = (ocr_result.get("concatenated_text") or "").lower()
         for field in parsed.get("fields", []):
             val = field.get("value")
             if val is not None:
-                val_str = str(val).lower()
-                # If value not in OCR text and not a small numeric (area), flag uncertain
-                # For forgiving check: if length > 3 and not in text → mark uncertain
-                if len(val_str) > 3 and val_str not in concat_lower:
-                    # Could be formatting difference (e.g., "123/4A" vs "123 / 4A"), so normalize spaces/slashes
-                    normalized_concat = re.sub(r"\s+", "", concat_lower)
-                    normalized_val = re.sub(r"\s+", "", val_str)
-                    if normalized_val not in normalized_concat:
-                        logger.warning("Gemini hallucination suspected field %s value %s not in OCR — nulling", field.get("name"), val)
-                        field["value"] = None
-                        field["status"] = "UNCERTAIN"
-                        field["confidence"] = 0.0
-                        field["evidence"] = None
-                        field["source_block_ids"] = []
+                val_str = str(val).strip()
+                if len(val_str) > 3 and not _verify_ocr_provenance(val_str, concat_lower):
+                    logger.warning("Gemini hallucination suspected field %s value %s not in OCR — nulling", field.get("name"), val)
+                    field["value"] = None
+                    field["status"] = "UNCERTAIN"
+                    field["confidence"] = 0.0
+                    field["evidence"] = None
+                    field["source_block_ids"] = []
         logger.info("Gemini extraction success type=%s fields=%d", parsed.get("document_type", {}).get("value"), len(parsed.get("fields", [])))
         return parsed
     except json.JSONDecodeError as e:

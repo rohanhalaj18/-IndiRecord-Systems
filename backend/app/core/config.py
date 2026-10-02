@@ -93,7 +93,7 @@ class Settings(BaseSettings):
     ocr_engine: str = Field(default="sarvam", alias="OCR_ENGINE")
     ocr_fallback_enabled: bool = Field(default=True, alias="OCR_FALLBACK_ENABLED")
     ocr_confidence_threshold: float = Field(default=0.5, alias="OCR_CONFIDENCE_THRESHOLD")
-    ocr_max_pages: int = Field(default=5, alias="OCR_MAX_PAGES")
+    ocr_max_pages: int = Field(default=30, alias="OCR_MAX_PAGES")
     ocr_tesseract_cmd: str | None = Field(default=None, alias="OCR_TESSERACT_CMD")
     ocr_paddle_lang_map: str = Field(
         default="en:en,hi:hi,kn:kn,ta:ta,te:te,gu:gu,bn:bn,ml:ml,mr:mr,pa:pa",

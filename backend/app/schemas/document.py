@@ -11,6 +11,9 @@ class DocumentStatus(str, Enum):
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
     REVIEW_REQUIRED = "REVIEW_REQUIRED"
+    CERTIFIED = "CERTIFIED"
+    REJECTED = "REJECTED"
+    UNDER_REVIEW = "UNDER_REVIEW"
 
 
 class DocumentResponse(BaseModel):

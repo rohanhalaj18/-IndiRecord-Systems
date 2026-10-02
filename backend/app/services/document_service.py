@@ -39,9 +39,88 @@ _MIME_MAP: dict[str, set[str]] = {
     ".tif": {"image/tiff", "image/x-tiff"},
 }
 
+import json
+
+def _get_cache_path() -> Path:
+    p = Path(settings.storage_path) / "store_cache.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _is_test_mode() -> bool:
+    import os
+    return bool(os.getenv("PYTEST_CURRENT_TEST"))
+
+
+def _save_in_memory_cache() -> None:
+    if _is_test_mode():
+        return
+    cache_path = _get_cache_path()
+    try:
+        serializable = {}
+        for k, v in _IN_MEMORY_STORE.items():
+            item = dict(v)
+            if "uploaded_at" in item and hasattr(item["uploaded_at"], "isoformat"):
+                item["uploaded_at"] = item["uploaded_at"].isoformat()
+            if "ocr_at" in item and hasattr(item["ocr_at"], "isoformat"):
+                item["ocr_at"] = item["ocr_at"].isoformat()
+            if "extraction_at" in item and hasattr(item["extraction_at"], "isoformat"):
+                item["extraction_at"] = item["extraction_at"].isoformat()
+            serializable[k] = item
+        with open(cache_path, "w", encoding="utf-8") as f:
+            json.dump(serializable, f, default=str)
+    except Exception as e:
+        logger.debug("Failed saving store cache: %s", e)
+
+
+class PersistentInMemoryStore(dict):
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        _save_in_memory_cache()
+
+    def update(self, *args, **kwargs):
+        super().update(*args, **kwargs)
+        _save_in_memory_cache()
+
+    def __delitem__(self, key):
+        super().__delitem__(key)
+        _save_in_memory_cache()
+
+    def pop(self, *args, **kwargs):
+        res = super().pop(*args, **kwargs)
+        _save_in_memory_cache()
+        return res
+
+    def clear(self):
+        super().clear()
+        _save_in_memory_cache()
+
+
 # Fallback in-memory store for when MongoDB is unavailable or during tests
-# Key: document id -> DocumentResponse dict
-_IN_MEMORY_STORE: dict[str, dict] = {}
+_IN_MEMORY_STORE: dict[str, dict] = PersistentInMemoryStore()
+
+
+def _load_in_memory_cache() -> None:
+    if _is_test_mode():
+        return
+    cache_path = _get_cache_path()
+    if cache_path.exists():
+        try:
+            with open(cache_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                for k, v in data.items():
+                    if isinstance(v, dict):
+                        if "uploaded_at" in v and isinstance(v["uploaded_at"], str):
+                            try:
+                                v["uploaded_at"] = datetime.fromisoformat(v["uploaded_at"])
+                            except Exception:
+                                pass
+                        super(PersistentInMemoryStore, _IN_MEMORY_STORE).__setitem__(k, v)
+        except Exception as e:
+            logger.debug("Failed loading store cache: %s", e)
+
+
+_load_in_memory_cache()
 
 
 def _sanitize_filename(original: str) -> str:
