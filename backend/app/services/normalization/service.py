@@ -363,6 +363,21 @@ def normalize_field(field_name: str, field_data: Dict[str, Any]) -> Dict[str, An
                 "source": field_data.get("source", ""),
                 "method": field_data.get("method", ""),
             }
+        elif field_name in ("vendor_name", "vendor_names", "purchaser_name", "purchaser_names", "gpa_holder_name"):
+            normalized, rule = _norm_owner(str(original_value))
+            return {"original": original_value, "normalized": normalized, "value": normalized, "rule": rule, "confidence": confidence, "source": field_data.get("source", ""), "method": field_data.get("method", "")}
+        elif field_name == "cts_number":
+            normalized, rule = _norm_survey(str(original_value))
+            return {"original": original_value, "normalized": normalized, "value": normalized, "rule": rule, "confidence": confidence, "source": field_data.get("source", ""), "method": field_data.get("method", "")}
+        elif field_name == "estamp_certificate_number":
+            norm = re.sub(r"\s+", "", str(original_value)).upper()
+            rule = "ESTAMP_STANDARDIZED" if norm != original_value else "ESTAMP_NO_CHANGE"
+            return {"original": original_value, "normalized": norm, "value": norm, "rule": rule, "confidence": confidence, "source": field_data.get("source", ""), "method": field_data.get("method", "")}
+        elif field_name in ("boundary_east", "boundary_west", "boundary_north", "boundary_south"):
+            norm = re.sub(r"^(?:To\s+the\s+(?:East|West|North|South)|(?:East|West|North|South)\s*by)\s*[:\-\s]+", "", str(original_value), flags=re.IGNORECASE).strip()
+            norm = re.sub(r"\s+", " ", norm)
+            rule = "BOUNDARY_CLEANED" if norm != original_value else "BOUNDARY_NO_CHANGE"
+            return {"original": original_value, "normalized": norm, "value": norm, "rule": rule, "confidence": confidence, "source": field_data.get("source", ""), "method": field_data.get("method", "")}
         elif field_name == "survey_number":
             normalized, rule = _norm_survey(str(original_value))
             return {"original": original_value, "normalized": normalized, "value": normalized, "rule": rule, "confidence": confidence, "source": field_data.get("source", ""), "method": field_data.get("method", "")}
@@ -465,7 +480,14 @@ async def normalize_land_record(document_id: str) -> Dict[str, Any]:
     fields = extraction.get("fields", {})
     normalized_fields: Dict[str, Any] = {}
 
-    for field_name, field_data in fields.items():
+    if isinstance(fields, list):
+        field_items = [(f.get("name"), f) for f in fields if isinstance(f, dict) and f.get("name")]
+    elif isinstance(fields, dict):
+        field_items = list(fields.items())
+    else:
+        field_items = []
+
+    for field_name, field_data in field_items:
         try:
             norm = normalize_field(field_name, field_data)
             normalized_fields[field_name] = norm

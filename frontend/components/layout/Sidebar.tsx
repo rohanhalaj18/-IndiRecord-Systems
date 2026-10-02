@@ -7,17 +7,15 @@ import {
   FileText,
   House,
   ListChecks,
+  MapPin,
   ShieldCheck,
   UploadSimple,
 } from "@phosphor-icons/react";
 
 const nav = [
   { label: "Dashboard", href: "/", icon: House, stage: null as string | null },
-  { label: "Upload", href: "/documents", icon: UploadSimple, stage: null },
-  { label: "OCR Pipeline", href: "#", icon: FileText, stage: "Stage 2" },
-  { label: "Extraction", href: "#", icon: ListChecks, stage: "Stage 3" },
-  { label: "Validation", href: "#", icon: ShieldCheck, stage: "Stage 4" },
-  { label: "Review Queue", href: "#", icon: ClipboardText, stage: "Stage 5" },
+  { label: "Documents", href: "/documents", icon: UploadSimple, stage: null },
+  { label: "HITL Review", href: "/documents", icon: ShieldCheck, stage: "Stage 5" },
 ];
 
 export function Sidebar({
@@ -104,6 +102,37 @@ export function Sidebar({
             </div>
           );
         })}
+
+        {!collapsed && (
+          <div className="pt-6">
+            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Pipeline Stack
+            </p>
+            <div className="mt-2 space-y-1.5 px-3 text-xs">
+              <div className="flex items-center justify-between rounded-md bg-white/5 px-2.5 py-1.5 text-slate-300">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                  Sarvam DocAI
+                </span>
+                <span className="font-mono text-[10px] text-slate-400">OCR</span>
+              </div>
+              <div className="flex items-center justify-between rounded-md bg-white/5 px-2.5 py-1.5 text-slate-300">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-indigo-400"></span>
+                  Gemini 2.5 Flash
+                </span>
+                <span className="font-mono text-[10px] text-slate-400">Extract</span>
+              </div>
+              <div className="flex items-center justify-between rounded-md bg-white/5 px-2.5 py-1.5 text-slate-300">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                  Human-in-the-Loop
+                </span>
+                <span className="font-mono text-[10px] text-slate-400">Verify</span>
+              </div>
+            </div>
+          </div>
+        )}
       </nav>
 
       {/* Govt footer */}

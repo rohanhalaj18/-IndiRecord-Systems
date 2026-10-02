@@ -40,7 +40,7 @@ export default function DashboardPage() {
   }, []);
 
   return (
-    <AppShell mainClassName="flex-1 p-6 lg:p-8">
+    <AppShell active="Dashboard" mainClassName="flex-1 p-6 lg:p-8">
           {/* Title */}
           <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
             <div>

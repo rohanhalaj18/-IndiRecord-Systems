@@ -58,8 +58,11 @@ def _make_image_bytes(lines, width=900, height=700):
     assert ok
     return buf.tobytes()
 
-def _upload(filename, data, ctype="image/png"):
-    resp = client.post(f"{settings.api_v1_prefix}/documents/upload", files={"file": (filename, io.BytesIO(data), ctype)})
+def _upload(filename, data, ctype="image/png", auto_pipeline=None):
+    url = f"{settings.api_v1_prefix}/documents/upload"
+    if auto_pipeline is not None:
+        url += f"?auto_pipeline={'true' if auto_pipeline else 'false'}"
+    resp = client.post(url, files={"file": (filename, io.BytesIO(data), ctype)})
     assert resp.status_code == 201, resp.text
     return resp.json()["id"]
 
@@ -101,7 +104,7 @@ def test_sarvam_ocr_idempotent_and_force():
 
 
 def test_gemini_extraction_requires_ocr():
-    doc_id = _upload("no_ocr.png", _make_image_bytes(["Survey No: 123"]))
+    doc_id = _upload("no_ocr.png", _make_image_bytes(["Survey No: 123"]), auto_pipeline=False)
     resp = client.post(f"{settings.api_v1_prefix}/documents/{doc_id}/extract")
     assert resp.status_code in (422, 404), resp.text  # must require OCR first
     assert "ocr" in resp.text.lower()

@@ -14,6 +14,18 @@ import re
 from typing import Any, Dict
 
 from app.core.config import settings
+from app.services.gemini.sale_deed_v2 import (
+    detect_sale_deed_v2,
+    extract_sale_deed_v2_fields,
+    sale_deed_v2_prompt_block,
+)
+from app.services.gemini.sale_deed_patterns import (
+    detect_estamp_sale_deed,
+    detect_multi_party_gpa_sale_deed,
+    detect_vernacular_sale_deed,
+    extract_multi_pattern_sale_deed,
+    multi_pattern_sale_deed_prompt_block,
+)
 
 logger = logging.getLogger("land_record.gemini.client")
 
@@ -76,6 +88,8 @@ def _build_user_prompt(ocr_result: Dict[str, Any]) -> str:
         "- MUTATION: mutation_number, mutation_date, survey_number, previous_owner, new_owner, transaction_type, reason, village, taluk, district, area, related_document_number\n"
         "- SURVEY_SKETCH: survey_number, subdivision_number, village, taluk, district, neighboring_survey_numbers, dimensions, area, parcel_identifiers\n"
         "- SALE_DEED: vendor_name, purchaser_name, sale_consideration_amount, survey_number, cts_number, area, village, taluk, district, schedule_boundaries, execution_date, document_number\n"
+        f"{sale_deed_v2_prompt_block()}\n"
+        f"{multi_pattern_sale_deed_prompt_block()}\n"
         "Status values: EXTRACTED | UNCERTAIN | UNREADABLE | AMBIGUOUS | MISSING\n"
         "If field does not exist → value null, confidence 0, status MISSING or UNCERTAIN, evidence null, page null, source_block_ids []\n"
         "Return ONLY JSON, no markdown."
@@ -150,7 +164,24 @@ def _mock_gemini_extraction(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
     If field not found → value null.
     Document type is inferred from keywords present.
     """
-    concatenated = (ocr_result.get("concatenated_text") or "").lower()
+    raw_concat = ocr_result.get("concatenated_text") or ""
+    # Check GPA / Multi-party deeds before CTS to avoid misrouting shared Age: lists
+    if detect_multi_party_gpa_sale_deed(raw_concat):
+        return extract_multi_pattern_sale_deed(ocr_result)
+
+    if detect_sale_deed_v2(raw_concat):
+        return {
+            "document_type": {"value": "SALE_DEED", "confidence": 0.98},
+            "fields": extract_sale_deed_v2_fields(ocr_result),
+            "additional_fields": [],
+            "warnings": [],
+        }
+
+    is_vern, _ = detect_vernacular_sale_deed(raw_concat)
+    if detect_estamp_sale_deed(raw_concat) or is_vern:
+        return extract_multi_pattern_sale_deed(ocr_result)
+
+    concatenated = raw_concat.lower()
     blocks = []
     for pg in ocr_result.get("pages", []):
         for b in pg.get("blocks", []):
@@ -169,6 +200,8 @@ def _mock_gemini_extraction(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
             m = re.search(pat, concatenated, re.IGNORECASE)
             if m:
                 raw_val = m.group(1).strip() if m.groups() else m.group(0).strip()
+                if "\n" in raw_val:
+                    raw_val = raw_val.split("\n")[0].strip()
                 if value_transform:
                     try:
                         raw_val = value_transform(raw_val)
@@ -239,18 +272,18 @@ def _mock_gemini_extraction(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
     fields = []
     if dt_value == "RTC":
         fields = [
-            extract_field("owner_name", [r"owner\s*:\s*([A-Za-z][A-Za-z\s]{2,40})", r"pattedar\s*:\s*([A-Za-z\s]{3,40})"]),
+            extract_field("owner_name", [r"owner\s*:\s*([A-Za-z][A-Za-z ]{2,40})", r"pattedar\s*:\s*([A-Za-z ]{3,40})"]),
             extract_field("survey_number", [r"survey\s*no\s*[:\-]?\s*([0-9]+(?:/[0-9A-Za-z]+)*)", r"sy\s*no\s*[:\-]?\s*([0-9/]+[A-Za-z]*)"]),
             extract_field("khata_number", [r"khata\s*no\s*[:\-]?\s*([0-9A-Za-z\/\-]{2,20})"]),
-            extract_field("village", [r"village\s*:\s*([A-Za-z][A-Za-z\s\-']{2,40})"]),
-            extract_field("hobli", [r"hobli\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
-            extract_field("taluk", [r"taluk\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
-            extract_field("district", [r"district\s*:\s*([A-Za-z][A-Za-z\s]{2,40})"]),
-            extract_field("state", [r"state\s*:\s*([A-Za-z][A-Za-z\s]{2,30})"]),
+            extract_field("village", [r"village\s*:\s*([A-Za-z][A-Za-z \-']{2,40})"]),
+            extract_field("hobli", [r"hobli\s*:\s*([A-Za-z][A-Za-z ]{2,40})"]),
+            extract_field("taluk", [r"taluk\s*:\s*([A-Za-z][A-Za-z ]{2,40})"]),
+            extract_field("district", [r"district\s*:\s*([A-Za-z][A-Za-z ]{2,40})"]),
+            extract_field("state", [r"state\s*:\s*([A-Za-z][A-Za-z ]{2,30})"]),
             extract_field("area", [r"area\s*:\s*([0-9]+(?:\.[0-9]+)?\s*(?:acre|acres|ac|gunta|hectare|ha|cent|sq\s*ft|bigha)s?)", r"extent\s*:\s*([0-9\.\sA-Za-z]+)"], area_transform),
-            extract_field("land_type", [r"land\s*type\s*:\s*([A-Za-z\-\s]{2,30})", r"\b(agricultural|non-agricultural|dry|wet|bagayat|kharab)\b"]),
-            extract_field("tenancy", [r"tenancy\s*:\s*([A-Za-z\s]{2,30})"]),
-            extract_field("cultivation_details", [r"cultivation\s*:\s*([A-Za-z0-9\s,\-]{2,80})"]),
+            extract_field("land_type", [r"land\s*type\s*:\s*([A-Za-z\- ]{2,30})", r"\b(agricultural|non-agricultural|dry|wet|bagayat|kharab)\b"]),
+            extract_field("tenancy", [r"tenancy\s*:\s*([A-Za-z ]{2,30})"]),
+            extract_field("cultivation_details", [r"cultivation\s*:\s*([A-Za-z0-9 ,\-]{2,80})"]),
             extract_field("mutation_reference", [r"mutation\s*ref(?:erence)?\s*[:\-]?\s*([A-Za-z0-9\/\-]{2,30})"]),
             extract_field("document_number", [r"document\s*no\s*[:\-]?\s*([A-Za-z0-9\/\-]{2,30})"]),
         ]
@@ -354,12 +387,13 @@ async def call_gemini(ocr_result: Dict[str, Any]) -> Dict[str, Any]:
     """
     import os
     is_test = bool(os.getenv("PYTEST_CURRENT_TEST")) or settings.sarvam_use_mock
+    if is_test:
+        logger.info("Using deterministic anti-hallucination mock in test/mock mode")
+        return _mock_gemini_extraction(ocr_result)
+
     if not settings.gemini_api_key:
-        if is_test:
-            logger.info("GEMINI_API_KEY not set in mock mode — using deterministic anti-hallucination mock")
-            return _mock_gemini_extraction(ocr_result)
         logger.error("GEMINI_API_KEY not set — cannot call Gemini. Set it in .env")
-        raise RuntimeError("GEMINI_API_KEY not configured. Set a valid Google Gemini API key (starts with AIza...) in .env")
+        raise RuntimeError("GEMINI_API_KEY not configured. Set a valid Google Gemini API key in .env")
 
     # Real Gemini call
     try:

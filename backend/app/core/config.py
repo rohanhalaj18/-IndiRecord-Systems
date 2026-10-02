@@ -103,12 +103,12 @@ class Settings(BaseSettings):
     sarvam_api_key: str | None = Field(default=None, alias="SARVAM_API_KEY")
     sarvam_api_url: str = Field(default="https://api.sarvam.ai/doc-ai/v1/job/digitise", alias="SARVAM_API_URL")
     sarvam_status_url: str = Field(default="https://api.sarvam.ai/doc-ai/v1/job", alias="SARVAM_STATUS_URL")
-    sarvam_timeout_seconds: int = Field(default=60, alias="SARVAM_TIMEOUT_SECONDS")
+    sarvam_timeout_seconds: int = Field(default=180, alias="SARVAM_TIMEOUT_SECONDS")
     sarvam_model: str | None = Field(default=None, alias="SARVAM_MODEL")
     sarvam_use_mock: bool = Field(default=False, alias="SARVAM_USE_MOCK")  # only true for tests/offline
     # Gemini extraction
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
-    gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
+    gemini_model: str = Field(default="gemini-flash-latest", alias="GEMINI_MODEL")
     gemini_timeout_seconds: int = Field(default=90, alias="GEMINI_TIMEOUT_SECONDS")
     gemini_max_output_tokens: int = Field(default=4096, alias="GEMINI_MAX_OUTPUT_TOKENS")
     # Confidence weights

@@ -591,3 +591,56 @@ export async function findParcelByPoint(latitude: number, longitude: number): Pr
   if (!res.ok) throw new Error(`No parcel at point: ${res.status}`);
   return res.json();
 }
+
+// ---------------------------------------------------------------------------
+// Human-in-the-Loop (HITL) Review & Verification
+// ---------------------------------------------------------------------------
+
+export type HITLFieldAction = {
+  field_name: string;
+  action: "VERIFIED" | "CORRECTED" | "FLAGGED" | "REJECTED";
+  original_value?: any;
+  corrected_value?: any;
+  comment?: string;
+};
+
+export type HITLReviewSubmission = {
+  decision: "APPROVED" | "FLAGGED_FOR_REINSPECTION" | "REJECTED" | "IN_PROGRESS";
+  reviewer_name: string;
+  reviewer_designation?: string;
+  review_notes?: string;
+  field_actions: HITLFieldAction[];
+};
+
+export type HITLReviewResponse = {
+  document_id: string;
+  status: string;
+  reviewer_name?: string | null;
+  reviewer_designation?: string | null;
+  reviewed_at?: string | null;
+  review_notes?: string | null;
+  verified_fields: Record<string, { verified: boolean; verified_by?: string; timestamp?: string; comment?: string }>;
+  corrected_fields: Record<string, { original: any; corrected: any; corrected_by?: string; timestamp?: string; comment?: string }>;
+  flagged_fields: string[];
+  audit_trail: Array<{ event: string; timestamp: string; by?: string; field?: string; reason?: string; details?: string; notes?: string; decision?: string }>;
+  updated_at?: string;
+};
+
+export async function getHitlStatus(documentId: string): Promise<HITLReviewResponse> {
+  const res = await fetch(`${API_BASE}/api/documents/${documentId}/hitl`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Failed to fetch HITL review status: ${res.status}`);
+  return res.json();
+}
+
+export async function submitHitlReview(documentId: string, payload: HITLReviewSubmission): Promise<HITLReviewResponse> {
+  const res = await fetch(`${API_BASE}/api/documents/${documentId}/hitl/review`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Failed to submit HITL review: ${text}`);
+  }
+  return res.json();
+}

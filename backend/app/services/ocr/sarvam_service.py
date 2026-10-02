@@ -68,10 +68,11 @@ class SarvamOCRProvider(OCRProvider):
         import os
         is_test = bool(os.getenv("PYTEST_CURRENT_TEST")) or settings.sarvam_use_mock
 
+        if is_test:
+            logger.info("Using deterministic Sarvam mock in test/mock mode")
+            return self._mock_response(pdf_or_image_bytes, mime_type)
+
         if not self.is_available():
-            if is_test:
-                logger.info("SARVAM_API_KEY not set in test mode — using deterministic mock")
-                return self._mock_response(pdf_or_image_bytes, mime_type)
             logger.error("SARVAM_API_KEY not set — cannot call Sarvam Document AI")
             raise RuntimeError("SARVAM_API_KEY not configured. Set it in .env to enable real OCR.")
 

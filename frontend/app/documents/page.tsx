@@ -95,7 +95,7 @@ export default function DocumentsPage() {
 
   return (
     <AppShell
-      active="Upload"
+      active="Documents"
       searchValue={query}
       onSearchChange={setQuery}
       searchPlaceholder="Search filename, document ID, or file type…"

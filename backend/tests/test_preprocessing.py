@@ -271,7 +271,10 @@ def test_preprocess_with_different_configs(monkeypatch):
     assert "variants" in data["pages"][0]
     assert "selected_variant" in data["pages"][0]
     # Should still succeed with otsu config even if not selected as best
-    assert data["pages"][0]["selected_variant"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination", "faded_enhance")
+    assert data["pages"][0]["selected_variant"] in (
+        "original", "grayscale", "contrast", "light_denoise", "adaptive_threshold",
+        "illumination", "faded_enhance", "sauvola", "shadow_removed", "histogram_stretch"
+    )
 
     # Restore
     monkeypatch.setattr(s, "preprocess_denoise_enabled", True)
@@ -403,7 +406,10 @@ def test_adaptive_variants_generated():
     # Scores 0-1
     for v in page["variants"]:
         assert 0 <= v["score"] <= 1
-        assert v["name"] in ("original", "grayscale", "contrast", "light_denoise", "adaptive_threshold", "illumination", "faded_enhance")
+        assert v["name"] in (
+            "original", "grayscale", "contrast", "light_denoise", "adaptive_threshold",
+            "illumination", "faded_enhance", "sauvola", "shadow_removed", "histogram_stretch"
+        )
     # Best should be one of variants
     assert page["selected_variant"] in [v["name"] for v in page["variants"]]
     # Check quality analysis present
